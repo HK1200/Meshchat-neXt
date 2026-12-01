@@ -206,6 +206,11 @@ jobs:
               if: matrix.label == 'macos-x64'
               run: bash scripts/ci/github-install-macos-x64-port-deps.sh
 
+            - name: Verify nested package-manager commands
+              run: |
+                  pnpm exec vitest run --config vitest.electron.config.mjs tests/electron/packageManagerRunner.test.js
+                  pnpm exec cross-env PLATFORM=manager-smoke node scripts/run-package-manager.cjs --version
+
             - name: Fetch frontend artifact
               uses: ./.github/actions/fetch-frontend-artifact
               with:
