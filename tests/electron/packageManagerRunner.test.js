@@ -12,8 +12,13 @@ const created = [];
 
 function run(manager, args, extra = {}) {
     const env = { ...process.env, ...extra };
-    if (manager === undefined) delete env.npm_execpath;
-    else env.npm_execpath = manager;
+    // Windows inherits this as NPM_EXECPATH on hosted runners. Node sorts
+    // environment keys and passes only the first case-insensitive match;
+    // remove every spelling before substituting the private test manager.
+    for (const key of Object.keys(env)) {
+        if (key.toLowerCase() === "npm_execpath") delete env[key];
+    }
+    if (manager !== undefined) env.npm_execpath = manager;
     return spawnSync(process.execPath, [runner, ...args], {
         cwd: root,
         env,
@@ -52,7 +57,10 @@ describe("nested package-manager commands", () => {
             "line\nbreak",
             "C:\\path with spaces\\",
         ];
-        const result = run(fixture(), args, { PLATFORM: "win32" });
+        const result = run(fixture(), args, {
+            PLATFORM: "win32",
+            NPM_EXECPATH: path.join(root, "not-the-private-test-manager.exe"),
+        });
         expect(result.error).toBeUndefined();
         expect(result.status).toBe(0);
         expect(JSON.parse(result.stdout)).toEqual({ args, platform: "win32" });
