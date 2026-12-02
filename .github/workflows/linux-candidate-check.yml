@@ -1,0 +1,98 @@
+name: Linux candidate verification
+on:
+    workflow_dispatch:
+        inputs:
+            tag:
+                description: Coordinated immutable release tag
+                required: true
+                type: string
+            release_run:
+                description: Successful Build release run ID for that exact tag
+                required: true
+                type: string
+            signed_linux_manifest_base64:
+                description: Base64 of the existing-key signed Linux candidate RSM
+                required: true
+                type: string
+permissions:
+    contents: read
+    actions: read
+concurrency:
+    group: linux-candidate-${{ inputs.tag }}
+    cancel-in-progress: false
+jobs:
+    verify:
+        runs-on: ubuntu-26.04
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+              with:
+                  python-version: "3.11"
+            - name: Verify original build artifacts against the signed candidate
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+                  RELEASE_TAG: ${{ inputs.tag }}
+                  RELEASE_RUN_ID: ${{ inputs.release_run }}
+                  SIGNED_LINUX_MANIFEST_BASE64: ${{ inputs.signed_linux_manifest_base64 }}
+                  NEXT_UPDATE_SIGNER_HASH: ${{ vars.NEXT_UPDATE_SIGNER_HASH }}
+              run: |
+                  set -euo pipefail
+                  python -m pip install --require-hashes -r scripts/ci/release-verification.lock
+                  python scripts/ci/prepare-linux-candidate.py
+            - name: Test all three Ubuntu desktop launch paths with Chromium sandboxing
+              run: |
+                  set -euo pipefail
+                  wait_for_desktop_exit() {
+                      for attempt in {1..20}; do
+                          if ! curl -fkSs --max-time 1 https://127.0.0.1:9338/api/v1/status >/dev/null 2>&1; then
+                              return 0
+                          fi
+                          sleep 1
+                      done
+                      echo "The previous isolated desktop did not exit." >&2
+                      return 1
+                  }
+                  sudo apt-get update -qq
+                  sudo apt-get install -y --no-install-recommends thunar xvfb xauth xdotool scrot libfuse2t64 apparmor
+                  image="$(realpath "$(find release-check -maxdepth 1 -name '*-linux-x86_64.AppImage' -print -quit)")"
+                  bash scripts/ci/ubuntu-desktop-launch.sh "$image"
+                  wait_for_desktop_exit
+                  deb="$(realpath "$(find release-check -maxdepth 1 -name '*-linux-amd64.deb' -print -quit)")"
+                  sudo apt-get install -y --no-install-recommends "$deb"
+                  desktop="$(dpkg -L "$(dpkg-deb -f "$deb" Package)" | grep -E '^/usr/share/applications/.*\.desktop$' | head -1)"
+                  bash scripts/ci/ubuntu-desktop-launch.sh "$desktop"
+                  wait_for_desktop_exit
+                  chmod +x "$image"
+                  extracted="$(mktemp -d)"
+                  (cd "$extracted" && "$image" --appimage-extract >/dev/null)
+                  sudo mv "$extracted/squashfs-root" /opt/meshchat-next-appimage
+                  sudo chown -R root:root /opt/meshchat-next-appimage
+                  sudo chmod -R go-w /opt/meshchat-next-appimage
+                  sudo apparmor_parser -r <<'PROFILE'
+                  abi <abi/4.0>,
+                  include <tunables/global>
+                  /opt/meshchat-next-appimage/meshchat-next flags=(unconfined) {
+                    userns,
+                  }
+                  PROFILE
+                  cat > "$extracted/meshchat-next-appimage.desktop" <<'DESKTOP'
+                  [Desktop Entry]
+                  Type=Application
+                  Name=Meshchat neXt AppImage
+                  Exec=/opt/meshchat-next-appimage/AppRun
+                  DESKTOP
+                  bash scripts/ci/ubuntu-desktop-launch.sh "$extracted/meshchat-next-appimage.desktop"
+            - name: Retain exact source proof and original desktop captures
+              if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: linux-candidate-proof-${{ github.run_id }}
+                  path: |
+                      release-check/candidate-source-proof.json
+                      ubuntu-launch-*.png
+                  if-no-files-found: ignore
+                  retention-days: 7
