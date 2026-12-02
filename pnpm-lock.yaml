@@ -209,7 +209,7 @@ overrides:
   semver: '>=7.5.2'
   serialize-javascript: '>=7.0.3'
   flatted: '>=3.4.2'
-  tar: '>=7.5.22 <8'
+  tar: 8.0.5
   tmp: '>=0.2.7'
   undici: 7.30.1
   nanoid: '>=3.3.18 <4.0.0'
@@ -238,6 +238,7 @@ overrides:
   zod@<4.6.6: ^4.6.6
 
 patchedDependencies:
+  node-gyp@12.2.0: f7fda4004e55e30d609f9fb60535a43faf9c4f03afef2caa9c67334b00b5d37b
   ol-mapbox-style@13.4.3: 87c6327a8f4eb62619701c3771899d7336600ca6de85321db2f58e3b1585a2cc
   ol@10.10.0: 7a81e7a0079f5cb1b6dfbbc9132c02a29925b8d763a2034f0be3c501962bf0cf
 
@@ -936,10 +937,6 @@ packages:
   '@intlify/shared@11.4.14':
     resolution: {integrity: sha512-f8zSlPs4+Yd9za3CPQfW9OHxAJBOeRQzB/hhOhkbGA7hlqWk0W0bUtSV/LmyrGNwdl8JriBnFtJqZyF140bjGg==}
     engines: {node: '>= 22'}
-
-  '@isaacs/fs-minipass@4.0.1':
-    resolution: {integrity: sha512-wgm9Ehl2jpeqP3zw/7mo3kRHFp5MEDhqAdwy1fTGkHAwnkGOVsgpvQhL8B5n1qlb01jV3n/bI0ZfZp5lWA1k4w==}
-    engines: {node: '>=18.0.0'}
 
   '@isaacs/nonrecursive-glob-match@1.1.0':
     resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
@@ -2389,10 +2386,6 @@ packages:
     resolution: {integrity: sha512-oKnbhFyRIXpUuez8iBMmyEa4nbj4IOQyuhc/wy9kY7/WVPcwIO9VA668Pu8RkO7+0G76SLROeyw9CpQ061i4mA==}
     engines: {node: '>=10'}
 
-  chownr@3.0.0:
-    resolution: {integrity: sha512-+IxzY9BZOQd/XuYPRmrvEVjF/nqj5kgT4kEq7VofrDoM1MxoRjEWkrCC3EtLi59TVawxTAn+orJwFQcrqEN1+g==}
-    engines: {node: '>=18'}
-
   chrome-launcher@1.2.1:
     resolution: {integrity: sha512-qmFR5PLMzHyuNJHwOloHPAHhbaNglkfeV/xDtt5b7xiFFyU1I+AZZX0PYseMuhenJSSirgxELYIbswcoc+5H4A==}
     engines: {node: '>=12.13.0'}
@@ -3686,8 +3679,8 @@ packages:
   lazy-val@1.0.5:
     resolution: {integrity: sha512-0/BnGCCfyUMkBpeDgWihanIAF9JmZhHBgUhEqzvf+adhNGLoP6TaiI5oF8oyb3I45P+PcnrqihSf01M0l0G5+Q==}
 
-  legacy-javascript@0.0.3:
-    resolution: {integrity: sha512-1r6MT4dVaJyXt4G07Cm2cQ0AUaLJdefiEp4SmIAylA++gnEQ82YvmzE58RkM5EP0fk5hROLCslUPGnwIYdZQVA==}
+  legacy-javascript@0.0.4:
+    resolution: {integrity: sha512-UTmeKBVxnfJcpmpOvzzNnLsQT99BXHpPlc/ZKddIRmWmrR0fw6335I3lq4+sJoP60UTbBNaYsGYVPc65YB1x3A==}
 
   lerc@3.0.0:
     resolution: {integrity: sha512-Rm4J/WaHhRa93nCN2mwWDZFoRVF18G1f47C+kvQWyHGEZxFpTUi73p7lMVSAndyxGt6lJ2/CFbOcf9ra5p8aww==}
@@ -4780,9 +4773,9 @@ packages:
     resolution: {integrity: sha512-uxc/zpqFg6x7C8vOE7lh6Lbda8eEL9zmVm/PLeTPBRhh1xCgdWaQ+J1CUieGpIfm2HdtsUpRv+HshiasBMcc6A==}
     engines: {node: '>=6'}
 
-  tar@7.5.22:
-    resolution: {integrity: sha512-MFO/QzvtAOmJbkhOaCTvbGcFN9L9b+JunIsDwaKljSOdcLMea3NJ1k9Usz/rjdfSXTq4dfzfeS7W4p4YOAAHeA==}
-    engines: {node: '>=18'}
+  tar@8.0.5:
+    resolution: {integrity: sha512-iYroSHv/iVs5Bfy7uXCZVTye64oecqEETP3jvxksDcJlf8E3hreHYyhT+Qu7b+JgniditLaQbk4ZujNAnPEX9w==}
+    engines: {node: '>=22'}
 
   temp-file@3.4.0:
     resolution: {integrity: sha512-C5tjlC/HCtVUOi3KWVokd4vHVViOmGjtLwIh4MuzPo/nMYTV/p1urt3RnMz2IWXDdKEGJH3k5+KPxtqRsUYGtg==}
@@ -5331,10 +5324,6 @@ packages:
   yallist@4.0.0:
     resolution: {integrity: sha512-3wdGidZyq5PB084XLES5TpOSRA3wjXAlIWMhum2kRcv/41Sn2emQ0dycQW4uZXLejwKvg6EsvbdlVL+FYEct7A==}
 
-  yallist@5.0.0:
-    resolution: {integrity: sha512-YgvUTfwqyc7UXVMrB+SImsVYSmTS8X/tSrtdNZMImM+n7+QTriRXyXim0mBrTXNeqzVF0KWGgHPeiyViFFrNDw==}
-    engines: {node: '>=18'}
-
   yaml@2.9.0:
     resolution: {integrity: sha512-2AvhNX3mb8zd6Zy7INTtSpl1F15HW6Wnqj0srWlkKLcpYl/gMIMJiyuGq2KeI2YFxUPjdlB+3Lc10seMLtL4cA==}
     engines: {node: '>= 14.6'}
@@ -5829,7 +5818,7 @@ snapshots:
       debug: 4.4.3(supports-color@7.2.0)
       node-abi: 4.2.0
       node-api-version: 0.2.1
-      node-gyp: 12.2.0(supports-color@7.2.0)
+      node-gyp: 12.2.0(patch_hash=f7fda4004e55e30d609f9fb60535a43faf9c4f03afef2caa9c67334b00b5d37b)(supports-color@7.2.0)
       read-binary-file-arch: 1.0.6(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
@@ -5994,10 +5983,6 @@ snapshots:
       source-map-js: 1.2.2
 
   '@intlify/shared@11.4.14': {}
-
-  '@isaacs/fs-minipass@4.0.1':
-    dependencies:
-      minipass: 7.1.3
 
   '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
@@ -6574,7 +6559,7 @@ snapshots:
 
   '@paulirish/trace_engine@0.0.65':
     dependencies:
-      legacy-javascript: 0.0.3
+      legacy-javascript: 0.0.4
       third-party-web: 0.30.0
 
   '@peculiar/asn1-schema@2.9.4':
@@ -7284,7 +7269,7 @@ snapshots:
       proper-lockfile: 4.1.2
       resedit: 1.7.0
       semver: 7.8.5
-      tar: 7.5.22
+      tar: 8.0.5
       temp-file: 3.4.0
       tiny-async-pool: 1.3.0
       unzipper: 0.12.5
@@ -7436,7 +7421,7 @@ snapshots:
       minipass-pipeline: 1.2.4
       p-map: 7.0.2
       ssri: 12.0.0
-      tar: 7.5.22
+      tar: 8.0.5
       unique-filename: 4.0.0
 
   cacheable-lookup@7.0.0: {}
@@ -7496,8 +7481,6 @@ snapshots:
     dependencies:
       ansi-styles: 4.3.0
       supports-color: 7.2.0
-
-  chownr@3.0.0: {}
 
   chrome-launcher@1.2.1(supports-color@7.2.0):
     dependencies:
@@ -8887,7 +8870,7 @@ snapshots:
 
   lazy-val@1.0.5: {}
 
-  legacy-javascript@0.0.3: {}
+  legacy-javascript@0.0.4: {}
 
   lerc@3.0.0: {}
 
@@ -9233,7 +9216,7 @@ snapshots:
     dependencies:
       semver: 7.8.5
 
-  node-gyp@12.2.0(supports-color@7.2.0):
+  node-gyp@12.2.0(patch_hash=f7fda4004e55e30d609f9fb60535a43faf9c4f03afef2caa9c67334b00b5d37b)(supports-color@7.2.0):
     dependencies:
       env-paths: 2.2.1
       exponential-backoff: 3.1.3
@@ -9242,7 +9225,7 @@ snapshots:
       nopt: 9.0.0
       proc-log: 6.1.0
       semver: 7.8.5
-      tar: 7.5.22
+      tar: 8.0.5
       tinyglobby: 0.2.17
       which: 6.0.0
     transitivePeerDependencies:
@@ -10033,13 +10016,7 @@ snapshots:
 
   tapable@2.3.3: {}
 
-  tar@7.5.22:
-    dependencies:
-      '@isaacs/fs-minipass': 4.0.1
-      chownr: 3.0.0
-      minipass: 7.1.3
-      minizlib: 3.1.0
-      yallist: 5.0.0
+  tar@8.0.5: {}
 
   temp-file@3.4.0:
     dependencies:
@@ -10585,8 +10562,6 @@ snapshots:
   yallist@3.0.2: {}
 
   yallist@4.0.0: {}
-
-  yallist@5.0.0: {}
 
   yaml@2.9.0: {}
 

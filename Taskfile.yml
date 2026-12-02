@@ -484,6 +484,7 @@ tasks:
         aliases: [test:fe]
         desc: Run frontend + Electron shell unit tests (vitest with coverage, excludes i18n, see test:lang, excludes LoadTimePerformance, use test:fe:loadtime locally)
         cmds:
+            - node scripts/ci/test-tar-build-consumers.cjs
             - "{{.NPM}} exec vitest run --coverage --exclude tests/frontend/LoadTimePerformance.test.js --exclude tests/frontend/i18n.test.js"
             - "{{.NPM}} exec vitest run --config vitest.electron.config.mjs --coverage"
 

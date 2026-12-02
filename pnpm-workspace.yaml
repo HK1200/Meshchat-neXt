@@ -65,8 +65,8 @@ overrides:
     semver: ">=7.5.2"
     serialize-javascript: ">=7.0.3"
     flatted: ">=3.4.2"
-    # tar 8 removes the Node stream API used by node-gyp; see SECURITY.md.
-    tar: ">=7.5.22 <8"
+    # node-gyp is patched below to consume tar 8's async input API.
+    tar: "8.0.5"
     tmp: ">=0.2.7"
     undici: "7.30.1"
     nanoid: ">=3.3.18 <4.0.0"
@@ -95,6 +95,8 @@ overrides:
     zod@<4.6.6: ^4.6.6
 
 minimumReleaseAgeExclude:
+    # Exact tar security repair; its node-gyp adapter is pinned below.
+    - tar@8.0.5
     # Exact Windows command-injection fix for GHSA-ghv9-86vm-4v8m.
     - cross-spawn@7.1.0
     # Exact patched releases for GHSA-83rm-6c8r-g728; keep the general age policy.
@@ -112,6 +114,7 @@ minimumReleaseAgeExclude:
 patchedDependencies:
     ol@10.10.0: patches/ol@10.10.0.patch
     ol-mapbox-style@13.4.3: patches/ol-mapbox-style@13.4.3.patch
+    node-gyp@12.2.0: patches/node-gyp@12.2.0.patch
 
 peerDependencyRules:
     allowedVersions:
