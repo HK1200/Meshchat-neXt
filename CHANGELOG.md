@@ -1,8 +1,9 @@
 # Meshchat neXt changelog
 
-## 0.1.30
+## 0.1.31
 
-- Update frontend and desktop packaging dependencies with security repairs, retaining the documented compatibility assessment for the remaining tar 7.x build dependency.
+- Update frontend and desktop packaging dependencies with security repairs, including the patched tar 8 archive library and its tested native-build adapter.
+- Verify signed Linux candidates before publication and wait for their isolated desktop processes to stop during testing, retaining Chromium sandboxing.
 - Run nested package-manager commands directly so Windows, macOS and Linux builds use the installed tool consistently.
 - Add numeric microphone-input and processing timings to call diagnostics without recording audio or retaining message content.
 - Keep one version across Android, Windows, macOS and Linux packages and preserve the existing signing identities.
