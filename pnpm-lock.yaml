@@ -388,6 +388,9 @@ importers:
       minimatch:
         specifier: 11.0.8
         version: 11.0.8
+      node-gyp:
+        specifier: 12.2.0
+        version: 12.2.0(patch_hash=f7fda4004e55e30d609f9fb60535a43faf9c4f03afef2caa9c67334b00b5d37b)(supports-color@7.2.0)
       ol:
         specifier: ^10.10.0
         version: 10.10.0(patch_hash=7a81e7a0079f5cb1b6dfbbc9132c02a29925b8d763a2034f0be3c501962bf0cf)
@@ -406,6 +409,9 @@ importers:
       tailwindcss:
         specifier: ^4.3.3
         version: 4.3.3
+      tar:
+        specifier: 8.0.5
+        version: 8.0.5
       terser:
         specifier: ^5.51.3
         version: 5.51.4
