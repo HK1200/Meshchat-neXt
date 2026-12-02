@@ -1,5 +1,12 @@
 # Meshchat neXt changelog
 
+## 0.1.30
+
+- Update frontend and desktop packaging dependencies with security repairs, retaining the documented compatibility assessment for the remaining tar 7.x build dependency.
+- Run nested package-manager commands directly so Windows, macOS and Linux builds use the installed tool consistently.
+- Add numeric microphone-input and processing timings to call diagnostics without recording audio or retaining message content.
+- Keep one version across Android, Windows, macOS and Linux packages and preserve the existing signing identities.
+
 ## 0.1.29
 
 - Show the negotiated Reticulum call quality for every Opus and Codec2 profile. Previously, Codec2 could show no quality, while Opus exposed its internal preset number instead of the call's quality setting.
