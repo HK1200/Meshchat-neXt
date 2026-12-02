@@ -9,19 +9,49 @@ cleanup() {
 import os
 import signal
 import sys
+import time
 from pathlib import Path
 
 setting = b"MESHCHAT_STORAGE_DIR=" + os.fsencode(sys.argv[1])
-for proc in Path("/proc").iterdir():
-    if not proc.name.isdigit():
-        continue
-    try:
-        if (proc / "comm").read_text().strip() not in {"meshchat-next", "MeshchatNext"}:
+
+
+def fixture_processes():
+    matches = []
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit():
             continue
-        if setting in (proc / "environ").read_bytes().split(b"\0"):
-            os.kill(int(proc.name), signal.SIGTERM)
-    except OSError:
-        pass
+        try:
+            if (proc / "comm").read_text().strip() not in {"meshchat-next", "MeshchatNext"}:
+                continue
+            if setting in (proc / "environ").read_bytes().split(b"\0"):
+                matches.append(int(proc.name))
+        except OSError:
+            pass
+    return matches
+
+
+# Chromium and the backend exit asynchronously. Wait before deleting their
+# private storage; never signal a process without this exact fixture marker.
+for action, seconds in [(signal.SIGTERM, 15), (signal.SIGKILL, 5)]:
+    deadline = time.monotonic() + seconds
+    signalled = set()
+    while pids := fixture_processes():
+        for pid in pids:
+            if pid in signalled:
+                continue
+            try:
+                os.kill(pid, action)
+                signalled.add(pid)
+            except ProcessLookupError:
+                pass
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(0.1)
+    if not fixture_processes():
+        break
+else:
+    raise RuntimeError("The isolated desktop did not stop; preserving its storage")
+
 PYTHON
     tail -30 "$profile/launch.log" 2>/dev/null || true
     rm -rf "$profile"
