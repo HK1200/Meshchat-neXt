@@ -610,3 +610,47 @@ def test_capture_restores_gain_control_for_quiet_and_loud_speech():
         else:
             assert rms < 0.25
     assert results[1] / results[0] < 4
+
+
+def test_source_timing_distinguishes_input_gaps_from_slow_processing():
+    clock = iter([0.0, 0.001, 0.4, 0.401, 2.95, 2.951])
+    source = WebAudioSource(400, _DummySink(), clock=lambda: next(clock))
+    for _ in range(3):
+        source.push_pcm(b"\0" * 38400)
+    health = source.get_diagnostics()
+    assert health["maximum_input_gap_ms"] == 2550
+    assert health["maximum_push_ms"] == 1
+    assert health["pcm_batches"] == health["enqueued_frames"] == 3
+    assert health["pcm_bytes"] == 115200
+    assert all(type(value) in (int, float) for value in health.values())
+
+
+def test_source_timing_reports_slow_processing_and_ignores_idle_between_calls():
+    now = [0.0]
+
+    class SlowSink(_DummySink):
+        def handle_frame(self, frame, source):
+            now[0] += 2.5
+            super().handle_frame(frame, source)
+
+    source = WebAudioSource(400, SlowSink(), clock=lambda: now[0])
+    source.push_pcm(b"\0" * 38400)
+    assert source.get_diagnostics()["maximum_push_ms"] == 2500
+    source.stop()
+    now[0] = 1000.0
+    source.push_pcm(b"\0" * 38400)
+    health = source.get_diagnostics()
+    assert health["maximum_input_gap_ms"] == 0
+    assert health["enqueued_frames"] == 2
+    bridge = WebAudioBridge(types.SimpleNamespace(telephone=None), None)
+    bridge.tx_source = source
+    assert bridge.get_diagnostics()["transmit"] == health
+
+
+def test_source_timing_does_not_count_rejected_or_empty_batches():
+    source = WebAudioSource(60, _DummySink(), clock=lambda: 1.0)
+    for pcm in (None, b"", b"\0" * (WebAudioSource.MAX_PCM_BYTES + 1)):
+        source.push_pcm(pcm)
+    health = source.get_diagnostics()
+    assert health["pcm_batches"] == health["pcm_bytes"] == 0
+    assert health["maximum_input_gap_ms"] == health["maximum_push_ms"] == 0

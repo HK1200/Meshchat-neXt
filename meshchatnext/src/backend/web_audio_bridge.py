@@ -5,6 +5,7 @@ import contextlib
 import importlib
 import json
 import threading
+import time
 from types import SimpleNamespace
 
 import numpy as np
@@ -208,7 +209,9 @@ class WebAudioSource(LocalSource):
     # ~2.7s of 48 kHz mono int16. Normal frames are tens of ms.
     MAX_PCM_BYTES = 256 * 1024
 
-    def __init__(self, target_frame_ms: int, sink: Mixer, filters=None):
+    def __init__(
+        self, target_frame_ms: int, sink: Mixer, filters=None, *, clock=time.monotonic
+    ):
         self.target_frame_ms = target_frame_ms or 60
         self.sink = sink
         self.filters = prepare_capture_filters(filters)
@@ -221,6 +224,15 @@ class WebAudioSource(LocalSource):
         )
         self._pending = bytearray()
         self._pending_lock = threading.Lock()
+        self._clock = clock
+        self._last_pcm_at = None
+        self._pcm_batches = 0
+        self._pcm_bytes = 0
+        self._enqueued_frames = 0
+        self._last_input_gap_ms = 0.0
+        self._maximum_input_gap_ms = 0.0
+        self._last_push_ms = 0.0
+        self._maximum_push_ms = 0.0
 
     def start(self):
         # Nothing to start, as frames are pushed from the websocket thread.
@@ -229,6 +241,22 @@ class WebAudioSource(LocalSource):
     def stop(self):
         with self._pending_lock:
             self._pending.clear()
+            self._last_pcm_at = None
+
+    def get_diagnostics(self):
+        # Numbers only: do not retain PCM, wall-clock times or peer identifiers.
+        with self._pending_lock:
+            return {
+                "expected_frame_ms": self.target_frame_ms,
+                "pcm_batches": self._pcm_batches,
+                "pcm_bytes": self._pcm_bytes,
+                "enqueued_frames": self._enqueued_frames,
+                "pending_bytes": len(self._pending),
+                "last_input_gap_ms": round(self._last_input_gap_ms, 3),
+                "maximum_input_gap_ms": round(self._maximum_input_gap_ms, 3),
+                "last_push_ms": round(self._last_push_ms, 3),
+                "maximum_push_ms": round(self._maximum_push_ms, 3),
+            }
 
     def can_receive(self, from_source=None):
         return True
@@ -238,8 +266,9 @@ class WebAudioSource(LocalSource):
         pass
 
     def push_pcm(self, pcm_bytes: bytes):
+        started = None
         try:
-            if pcm_bytes is None:
+            if not pcm_bytes:
                 return
             if len(pcm_bytes) > self.MAX_PCM_BYTES:
                 RNS.log(
@@ -247,7 +276,18 @@ class WebAudioSource(LocalSource):
                     RNS.LOG_WARNING,
                 )
                 return
+            started = self._clock()
             with self._pending_lock:
+                if self._last_pcm_at is not None:
+                    self._last_input_gap_ms = max(
+                        0.0, (started - self._last_pcm_at) * 1000
+                    )
+                    self._maximum_input_gap_ms = max(
+                        self._maximum_input_gap_ms, self._last_input_gap_ms
+                    )
+                self._last_pcm_at = started
+                self._pcm_batches += 1
+                self._pcm_bytes += len(pcm_bytes)
                 self._pending.extend(pcm_bytes)
                 complete_bytes = (
                     len(self._pending) // self._frame_bytes * self._frame_bytes
@@ -264,8 +304,16 @@ class WebAudioSource(LocalSource):
                     for audio_filter in self.filters:
                         samples = audio_filter.handle_frame(samples, self.samplerate)
                     self.sink.handle_frame(self.codec.encode(samples), self)
+                    with self._pending_lock:
+                        self._enqueued_frames += 1
         except Exception as exc:
             RNS.log(f"WebAudioSource: failed to push pcm: {exc}", RNS.LOG_ERROR)
+        finally:
+            if started is not None:
+                elapsed = max(0.0, (self._clock() - started) * 1000)
+                with self._pending_lock:
+                    self._last_push_ms = elapsed
+                    self._maximum_push_ms = max(self._maximum_push_ms, elapsed)
 
 
 class WebAudioSink(LocalSink):
@@ -356,6 +404,13 @@ class WebAudioBridge:
     def get_diagnostics(self):
         """Return a small status snapshot for /api/v1/telephone/status."""
         tele = self._tele()
+        source_health = None
+        if self.tx_source is not None:
+            getter = getattr(self.tx_source, "get_diagnostics", None)
+            if callable(getter):
+                candidate = getter()
+                if isinstance(candidate, dict):
+                    source_health = candidate
         return {
             "force_enabled": self.force_enabled,
             "config_enabled": bool(self.config_enabled()),
@@ -364,6 +419,7 @@ class WebAudioBridge:
             "has_tx_source": self.tx_source is not None,
             "has_rx_sink": self.rx_sink is not None,
             "has_active_call": bool(tele and getattr(tele, "active_call", None)),
+            "transmit": source_health,
         }
 
     def attach_client(self, client):
