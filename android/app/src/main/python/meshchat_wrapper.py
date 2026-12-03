@@ -215,15 +215,17 @@ def _wait_for_own_backend_or_free_port(
         time.sleep(poll_interval)
 
 
-def start_server(port=8000, app_files_dir=None, activity=None):
+def start_server(port=8000, app_files_dir=None, activity=None, background=False):
     global _server_loop_active
-    # Rebind the Activity into the Java bridges before any early return.
-    # On Activity recreation both paths below return without reaching the
-    # install calls, which would leave usb4a, org.able.BLE, LocalLink, and
-    # the lazy NFC/Aware bridges bound to a destroyed Activity.
-    _install_android_rnode_support(activity)
-    _install_android_locallink_support(activity)
     with _server_loop_lock:
+        # Activity recreation must refresh UI-capable bridges even when the
+        # backend is running. A service joining that backend must leave those
+        # bridges alone: replacing the Activity would also reset Wi-Fi Aware.
+        # Serialize both binding and claiming the loop so a cold service start
+        # cannot overwrite a newer Activity's context.
+        if not background or not _server_loop_active:
+            _install_android_rnode_support(activity)
+            _install_android_locallink_support(activity)
         if _server_loop_active:
             print("meshchat_wrapper: start_server ignored (server loop already active)")
             return

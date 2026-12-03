@@ -229,3 +229,99 @@ def test_start_server_skips_duplicate_when_backend_already_serving(monkeypatch):
     meshchat_wrapper.start_server(8000, None)
     assert calls == []
     assert meshchat_wrapper._server_loop_active is False
+
+
+def test_background_service_does_not_rebind_active_activity_bridges(monkeypatch):
+    import meshchat_wrapper
+
+    import meshchatnext.meshchat as mm
+
+    importlib.reload(meshchat_wrapper)
+    entered, release = threading.Event(), threading.Event()
+    bindings = []
+    calls = []
+
+    def main():
+        calls.append(1)
+        entered.set()
+        assert release.wait(timeout=10)
+
+    monkeypatch.setattr(mm, "main", main)
+    monkeypatch.setattr(
+        meshchat_wrapper,
+        "_install_android_rnode_support",
+        lambda context: bindings.append(("radio", context)),
+    )
+    monkeypatch.setattr(
+        meshchat_wrapper,
+        "_install_android_locallink_support",
+        lambda context: bindings.append(("local", context)),
+    )
+    worker = threading.Thread(
+        target=lambda: meshchat_wrapper.start_server(_free_port(), None, "activity"),
+        daemon=True,
+    )
+    worker.start()
+    try:
+        assert entered.wait(timeout=10)
+        meshchat_wrapper.start_server(8000, None, "service", background=True)
+        assert calls == [1]
+        assert bindings == [("radio", "activity"), ("local", "activity")]
+        meshchat_wrapper.start_server(8000, None, "replacement_activity")
+        assert calls == [1]
+        assert bindings[-2:] == [
+            ("radio", "replacement_activity"),
+            ("local", "replacement_activity"),
+        ]
+    finally:
+        release.set()
+        worker.join(timeout=10)
+    assert not worker.is_alive()
+
+
+def test_cold_service_start_accepts_activity_without_duplicate_backend(monkeypatch):
+    import meshchat_wrapper
+
+    import meshchatnext.meshchat as mm
+
+    importlib.reload(meshchat_wrapper)
+    entered, release = threading.Event(), threading.Event()
+    bindings = []
+    calls = []
+
+    def main():
+        calls.append(1)
+        entered.set()
+        assert release.wait(timeout=10)
+
+    monkeypatch.setattr(mm, "main", main)
+    monkeypatch.setattr(
+        meshchat_wrapper,
+        "_install_android_rnode_support",
+        lambda context: bindings.append(("radio", context)),
+    )
+    monkeypatch.setattr(
+        meshchat_wrapper,
+        "_install_android_locallink_support",
+        lambda context: bindings.append(("local", context)),
+    )
+    worker = threading.Thread(
+        target=lambda: meshchat_wrapper.start_server(
+            _free_port(), None, "service", background=True
+        ),
+        daemon=True,
+    )
+    worker.start()
+    try:
+        assert entered.wait(timeout=10)
+        assert bindings == [("radio", "service"), ("local", "service")]
+        meshchat_wrapper.start_server(8000, None, "activity")
+        assert calls == [1]
+        assert bindings[-2:] == [("radio", "activity"), ("local", "activity")]
+        meshchat_wrapper.start_server(8000, None, "service", background=True)
+        assert bindings[-2:] == [("radio", "activity"), ("local", "activity")]
+    finally:
+        release.set()
+        worker.join(timeout=10)
+    assert not worker.is_alive()
+    assert meshchat_wrapper._server_loop_active is False

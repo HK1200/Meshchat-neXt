@@ -32,6 +32,28 @@ Audit every nested native library with `verify-native-apk.py`, then run Android 
 
 Keep temporary test packages separate from real app identities, accounts, interfaces and radio selections. Remove only disposable test packages afterward. Do not reinstall or reset a user's working app to test another architecture.
 
+## Background recovery check
+
+After the usual startup smoke test on a disposable userdebug emulator, run:
+
+```sh
+python3 scripts/android/test-background-recovery.py --serial emulator-5554 --report temp-tests/android-background-recovery/proof.json
+```
+
+The check refuses physical-device serials, verifies the emulator marker before
+requesting `adb root`, and kills only the app's main process. Android must
+recreate the connection service and restore a healthy backend without reopening
+the Activity. The saved Reticulum identity must remain identical. A foreground
+notification by itself is not a passing result. The emulator CI retains the
+actual result, including recovery timings. `--expect-unavailable` records the
+pre-repair negative control; it is never used for the passing CI gate.
+
+Recovery uses only an existing local profile. Remote-backend mode, an unfinished
+storage migration, unavailable external storage, or a missing identity require
+opening the app rather than creating another profile in the background. This
+check covers operating-system process death, not Android's explicit Force stop,
+a user-disabled app, or every vendor battery policy.
+
 ## Qualified CI inputs
 
 CI restores the exact native inputs and upstream notices pinned in `qualified-inputs.json` using `scripts/android/restore-qualified-inputs.py`. The permanent build-input archive is checksum verified before extraction, and each member must match its reviewed hash. A different existing file causes a failure rather than being overwritten. This avoids fallback vendor NumPy, cryptography, or LXST binaries which may use 4 KB pages or include desktop payloads.

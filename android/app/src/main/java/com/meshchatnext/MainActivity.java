@@ -88,11 +88,11 @@ public class MainActivity extends AppCompatActivity {
         return super.dispatchKeyEvent(event);
     }
 
-    private static final String SHELL_PREFS = "meshchatnext_shell";
+    static final String SHELL_PREFS = "meshchatnext_shell";
     private static final String PREF_UI_THEME = "ui_theme";
     private static final String PREF_BLOCK_SCREENSHOTS = "block_screenshots";
     private static final String PREF_CLEAR_CLIPBOARD_ON_BACKGROUND = "clear_clipboard_on_background";
-    private static final String PREF_REMOTE_BACKEND_URL = "remote_backend_url";
+    static final String PREF_REMOTE_BACKEND_URL = "remote_backend_url";
     private static final String THEME_DARK = "dark";
     private static final String THEME_LIGHT = "light";
 
@@ -101,7 +101,7 @@ public class MainActivity extends AppCompatActivity {
     private ImageView loadingLogo;
     private TextView loadingText;
     private TextView errorText;
-    private static final int SERVER_PORT = 8012;
+    static final int SERVER_PORT = 8012;
     private final PermissionCheckup permissionCheckup = new PermissionCheckup(this);
     private static final int WEB_MEDIA_PERMISSION_REQUEST_CODE = 1003;
     private static final int RNODE_BLUETOOTH_PERMISSION_REQUEST_CODE = 1004;

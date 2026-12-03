@@ -283,8 +283,8 @@ jobs:
                   retention-days: 7
 
             # android-emulator-runner runs each script line via `sh -c` (dash on
-            # Ubuntu). Keep this a single POSIX line and put bashisms in the
-            # smoke script (shebang + set -euo pipefail).
+            # Ubuntu). Keep each command POSIX-compatible and put bashisms in
+            # the smoke script (shebang + set -euo pipefail).
             #
             # The action itself also invokes `sh -c` internally with bash-only
             # options (`set -euo pipefail`), which fails on runners where /bin/sh
@@ -304,4 +304,14 @@ jobs:
                   disable-animations: true
                   script: |
                       MESHCHATNEXT_SMOKE_TIMEOUT_SEC=180 bash scripts/ci/android-emulator-smoke.sh "$(ls -1 android/app/build/outputs/apk/debug/*.apk | head -n 1)"
+                      python3 scripts/android/test-background-recovery.py --serial "$(adb get-serialno)" --report temp-tests/android-background-recovery/proof.json
                       python3 scripts/android/test-sip-codec.py --abi x86_64 --apk "$(ls -1 android/app/build/outputs/apk/debug/*.apk | head -n 1)"
+
+            - name: Retain actual background recovery result
+              if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: android-background-recovery-${{ github.run_id }}
+                  path: temp-tests/android-background-recovery/proof.json
+                  if-no-files-found: warn
+                  retention-days: 7

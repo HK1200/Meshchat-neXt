@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from pathlib import Path
+
+import yaml
 
 _REPO = Path(__file__).resolve().parents[1]
 _SCRIPT = _REPO / "scripts" / "ci" / "android-emulator-smoke.sh"
@@ -42,10 +45,17 @@ def test_workflow_references_smoke_script():
     assert "x86_64" in workflow
     # Runner executes each script: line with /usr/bin/sh (dash). A bare
     # set -euo pipefail there fails with "Illegal option -o pipefail".
-    smoke_step = workflow.split("name: Run emulator smoke", 1)[1]
-    smoke_script = smoke_step.split("script:", 1)[1].split("\n", 1)[0]
+    parsed = yaml.safe_load(workflow)
+    smoke_step = next(
+        step
+        for step in parsed["jobs"]["smoke"]["steps"]
+        if step.get("name") == "Run emulator smoke"
+    )
+    smoke_script = smoke_step["with"]["script"]
     assert "bash scripts/ci/android-emulator-smoke.sh" in smoke_script
+    assert "scripts/android/test-background-recovery.py" in smoke_script
     assert "set -euo pipefail" not in smoke_script
+    subprocess.run(["bash", "-n"], input=smoke_script, text=True, check=True)
     assert "adb forward" in _SCRIPT.read_text(encoding="utf-8")
 
 
@@ -96,3 +106,24 @@ def test_smoke_default_port_matches_android_server_and_keeps_override():
     assert (
         subprocess.check_output(["bash", "-c", command], env=env, text=True) == "18999"
     )
+
+
+def test_background_recovery_refuses_physical_device_before_invoking_adb(tmp_path):
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(_REPO / "scripts/android/test-background-recovery.py"),
+            "--serial",
+            "192.168.0.33:41865",
+            "--adb",
+            str(tmp_path / "must-not-run-adb"),
+            "--report",
+            str(tmp_path / "must-not-exist.json"),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert "Only an explicitly selected emulator is permitted" in result.stderr
+    assert not (tmp_path / "must-not-exist.json").exists()
