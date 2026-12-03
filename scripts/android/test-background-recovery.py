@@ -132,7 +132,9 @@ def main():
         service_began = time.monotonic()
         service_deadline = service_began + min(args.timeout, 30)
         while True:
-            before = adb("shell", "dumpsys", "activity", "services", args.package).decode()
+            before = adb(
+                "shell", "dumpsys", "activity", "services", args.package
+            ).decode()
             if service_name in before and "isForeground=true" in before:
                 break
             if time.monotonic() >= service_deadline:
