@@ -4,6 +4,7 @@ import RelayChatPage from "@/components/relay/RelayChatPage.vue";
 import ConversationViewer from "@/components/messages/ConversationViewer.vue";
 import { mountToolsPageGlobals } from "./testI18n.js";
 import { useConfigStore } from "@/js/stores/configStore";
+import NotificationUtils from "@/js/NotificationUtils";
 
 vi.mock("@/js/DialogUtils", () => ({
     default: {
@@ -19,6 +20,7 @@ vi.mock("@/js/NotificationUtils", () => ({
         clearAllMessageNotifications: vi.fn(),
         showNewMessageNotification: vi.fn(),
         syncAndroidNotificationContext: vi.fn(),
+        setRelayNotificationContext: vi.fn(),
     },
 }));
 
@@ -198,9 +200,14 @@ describe("identity switch and stale-response regressions", () => {
     it("RelayChatPage identity switch bumps roomSelectSequence", async () => {
         const wrapper = mountRelayPage();
         await vi.waitFor(() => expect(wrapper.vm.hubs.length).toBe(1));
+        await wrapper.setData({ view: "chat", selectedHubHash: HUB_HASH, selectedRoom: "lobby" });
+        expect(NotificationUtils.setRelayNotificationContext).toHaveBeenCalledWith(`rrc-${HUB_HASH}-6c6f626279`);
+        NotificationUtils.setRelayNotificationContext.mockClear();
         const seq = wrapper.vm.roomSelectSequence;
         wrapper.vm.onIdentitySwitched();
+        await wrapper.vm.$nextTick();
         expect(wrapper.vm.roomSelectSequence).toBeGreaterThan(seq);
+        expect(NotificationUtils.setRelayNotificationContext).toHaveBeenCalledWith("");
         wrapper.unmount();
     });
 
