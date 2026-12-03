@@ -1,9 +1,11 @@
 # Meshchat neXt changelog
 
-## Unreleased
+## 0.1.32
 
 - Restore the Android messaging backend when Android recreates the background connection service after process death. Recovery reuses the existing local profile and identity, respects remote-backend mode and pending storage migrations, and keeps the current screen's radio bridges intact.
 - Exercise actual background process death in emulator CI, requiring both the backend and service to return without reopening the app.
+
+- Keep the same release version across Android, Windows, macOS and Linux packages.
 
 ## 0.1.31
 
