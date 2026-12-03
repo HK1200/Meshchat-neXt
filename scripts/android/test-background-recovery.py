@@ -126,11 +126,21 @@ def main():
             time.sleep(2)
         report["identity_before_sha256"] = hashlib.sha256(identity).hexdigest()
         adb("shell", "input", "keyevent", "KEYCODE_HOME")
-        time.sleep(3)
         service_name = "com.meshchatnext.MeshChatForegroundService"
-        before = adb("shell", "dumpsys", "activity", "services", args.package).decode()
-        if service_name not in before or "isForeground=true" not in before:
-            raise RuntimeError("The foreground connection service did not start")
+        # onStop follows the asynchronous Home transition, after the backend
+        # can already be healthy. Wait for the real service, not a fixed delay.
+        service_began = time.monotonic()
+        service_deadline = service_began + min(args.timeout, 30)
+        while True:
+            before = adb("shell", "dumpsys", "activity", "services", args.package).decode()
+            if service_name in before and "isForeground=true" in before:
+                break
+            if time.monotonic() >= service_deadline:
+                raise RuntimeError("The foreground connection service did not start")
+            time.sleep(1)
+        report["service_startup_wait_seconds"] = round(
+            time.monotonic() - service_began, 1
+        )
         old_pid = adb("shell", "pidof", args.package).strip().decode()
         if not old_pid.isdigit():
             raise RuntimeError("Expected exactly one main app process")
