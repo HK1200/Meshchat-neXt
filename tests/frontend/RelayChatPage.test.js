@@ -2005,3 +2005,11 @@ describe("RelayChatPage.vue", () => {
         });
     });
 });
+
+describe("Relay Chat mention insertion", () => {
+    it("retains internal nickname spaces expected by the wire protocol", async () => {
+        const value = { composer: "Hello", $refs: {} };
+        RelayChatPage.methods.insertMention.call(value, " Test   User ");
+        expect(value.composer).toBe("Hello @Test User ");
+    });
+});

@@ -538,6 +538,7 @@ import { installAndroidBackNavigation, rememberSidebarReturn, clearSidebarReturn
 import { mapStores } from "pinia";
 import { useAuthStore } from "../js/stores/authStore";
 import { useNetworkStore } from "../js/stores/networkStore";
+import { relayNotificationRoute } from "../js/relayNotificationRoute.js";
 import { useConfigStore } from "../js/stores/configStore";
 import { useInterfaceChangesStore } from "../js/stores/interfaceChangesStore.js";
 import { useUnreadStore } from "../js/stores/unreadStore";
@@ -2983,6 +2984,10 @@ export default {
                         .catch(() => {
                             ToastUtils.error("This notification is unavailable for the selected MeshCore identity.");
                         });
+                    return;
+                }
+                if (/^meshchatnext:\/\/app\/relay-chat(?:[/?]|$)/i.test(normalizedUrl)) {
+                    this.$router.push(relayNotificationRoute(normalizedUrl));
                     return;
                 }
                 if (/^meshchatnext:\/\/app\/messages(?:[/?]|$)/i.test(normalizedUrl)) {

@@ -1780,6 +1780,8 @@ import * as rrcApi from "../../js/api/rrc.js";
 import GlobalEmitter from "../../js/GlobalEmitter";
 import DialogUtils from "../../js/DialogUtils";
 import ToastUtils from "../../js/ToastUtils";
+import NotificationUtils from "../../js/NotificationUtils";
+import { relayNotificationDestination } from "../../js/relayNotificationRoute.js";
 import Utils from "../../js/Utils";
 import { DEFAULT_RRC_HUB_ICON, normalizeMdiIconName } from "../../js/mdiIconNames.js";
 import { countRelayMentions } from "../../js/relayMentionCount.js";
@@ -2234,6 +2236,9 @@ export default {
         hostAnnounceIntervalLabel() {
             return formatAnnounceIntervalMinutes(this.hostAnnounceIntervalMinutes);
         },
+        relayNotificationContext() {
+            return this.view === "chat" ? relayNotificationDestination(this.selectedHubHash, this.selectedRoom) : "";
+        },
         relayChatPageSelf() {
             return this;
         },
@@ -2271,6 +2276,13 @@ export default {
         },
     },
     watch: {
+        relayNotificationContext: {
+            immediate: true,
+            handler(key) {
+                NotificationUtils.setRelayNotificationContext(key);
+                if (key) NotificationUtils.clearMessageNotifications(key);
+            },
+        },
         $route(to, from) {
             // Reopening the sidebar destination while already here returns to the room list.
             if (to.name === "relay-chat" && to.fullPath === from?.fullPath && !to.query?.room) {
@@ -2387,6 +2399,7 @@ export default {
         );
     },
     beforeUnmount() {
+        NotificationUtils.setRelayNotificationContext("");
         this.saveCurrentRoomDraft();
         if (this._composerOverlayObserver) {
             this._composerOverlayObserver.disconnect();
@@ -3577,7 +3590,7 @@ export default {
             if (!name) {
                 return;
             }
-            const mention = "@" + name.replace(/\s/g, "") + " ";
+            const mention = "@" + String(name).trim().replace(/\s+/g, " ") + " ";
             const cur = this.composer || "";
             this.composer = cur + (cur && !cur.endsWith(" ") ? " " : "") + mention;
             nextTick(() => {

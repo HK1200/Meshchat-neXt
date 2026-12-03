@@ -30,6 +30,15 @@ describe("App.vue deep link protocol handling (security-oriented)", () => {
         vi.clearAllMocks();
     });
 
+    it("opens a Relay Chat mention in its hub and room", () => {
+        const push = vi.fn();
+        App.methods.handleProtocolLink.call(
+            { $router: { push } },
+            `meshchatnext://app/relay-chat?hub=${"a".repeat(32)}&room=general%20chat`
+        );
+        expect(push).toHaveBeenCalledWith({ name: "relay-chat", query: { hub: "a".repeat(32), room: "general chat" } });
+    });
+
     it("routes meshchatnext://docs with reticulum query to documentation page", () => {
         const push = vi.fn();
         App.methods.handleProtocolLink.call(

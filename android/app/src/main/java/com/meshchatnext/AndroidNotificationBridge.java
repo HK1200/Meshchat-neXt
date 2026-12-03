@@ -451,6 +451,8 @@ public final class AndroidNotificationBridge {
     }
 
     static String messageOpenUri(@Nullable String destinationHash) {
+        String roomLink = relayMessageOpenUri(destinationHash);
+        if (roomLink != null) return roomLink;
         if (destinationHash != null && destinationHash.matches("meshcore-[0-9a-f]{64}")) {
             return "meshchatnext://app/meshcore?notification=" + destinationHash;
         }
@@ -458,6 +460,27 @@ public final class AndroidNotificationBridge {
             return "meshchatnext://app/messages?destination=" + destinationHash.toLowerCase(java.util.Locale.ROOT);
         }
         return "meshchatnext://app/messages";
+    }
+
+    private static String relayMessageOpenUri(@Nullable String destination) {
+        if (destination == null) return null;
+        java.util.regex.Matcher match = java.util.regex.Pattern
+            .compile("rrc-([0-9a-f]{32})-([0-9a-f]{2,2048})").matcher(destination);
+        if (!match.matches() || match.group(2).length() % 2 != 0) return null;
+        try {
+            String hex = match.group(2);
+            byte[] bytes = new byte[hex.length() / 2];
+            for (int i = 0; i < bytes.length; i++) bytes[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
+            String room = java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+            if (room.trim().isEmpty() || room.matches("(?s).*[\\x00-\\x1f\\x7f].*")) return null;
+            return "meshchatnext://app/relay-chat?hub=" + match.group(1) + "&room="
+                + java.net.URLEncoder.encode(room, "UTF-8").replace("+", "%20");
+        } catch (java.io.UnsupportedEncodingException | java.nio.charset.CharacterCodingException invalid) {
+            return null;
+        }
     }
 
     private static void postInboundMessage(

@@ -4,8 +4,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
+import re
+import threading
+from collections import OrderedDict
 from typing import Any
 
 from meshchatnext.src.backend.lxmf_utils import is_user_facing_lxmf_payload
@@ -13,6 +17,8 @@ from meshchatnext.src.backend.lxmf_utils import is_user_facing_lxmf_payload
 logger = logging.getLogger("meshchatnext.android_push_bridge")
 
 _ws_hook_installed = False
+_room_notice_lock = threading.Lock()
+_room_notice_ids: OrderedDict[str, None] = OrderedDict()
 
 
 def _is_chaquopy_android() -> bool:
@@ -121,6 +127,54 @@ def lxmf_delivery_notification_text(payload: dict[str, Any]) -> tuple[str, str] 
     return (sender, "New message")
 
 
+def relay_mention_notification(
+    payload: dict[str, Any],
+) -> tuple[str, str, str, str] | None:
+    """Mirror verified live room mentions, never history or delivery updates."""
+    if payload.get("type") != "rrc.message" or payload.get("mention") is not True:
+        return None
+    msg = payload.get("message")
+    if (
+        not isinstance(msg, dict)
+        or msg.get("kind") not in ("msg", "action")
+        or msg.get("delivery")
+    ):
+        return None
+    hub, room = payload.get("hub_hash"), payload.get("room")
+    if not isinstance(hub, str) or not re.fullmatch(r"[0-9a-fA-F]{32}", hub):
+        return None
+    if not isinstance(room, str):
+        return None
+    room = room.strip().lower()
+    if not room or any(ord(c) < 32 or ord(c) == 127 for c in room):
+        return None
+    try:
+        encoded = room.encode("utf-8")
+    except UnicodeEncodeError:
+        return None
+    if len(encoded) > 1024:
+        return None
+    key = f"rrc-{hub.lower()}-{encoded.hex()}"
+    if _dnd_enabled() or _is_open_conversation(key):
+        return None
+    mid = msg.get("mid")
+    if mid is not None and (
+        not isinstance(mid, str) or not re.fullmatch(r"[0-9a-fA-F]{16}", mid)
+    ):
+        return None
+    # Older hubs can omit message IDs. Keep a stable key for their live event.
+    if mid is None:
+        mid = hashlib.sha256(
+            json.dumps(msg, sort_keys=True).encode("utf-8")
+        ).hexdigest()
+    nick = str(msg.get("nick") or "Someone").strip()[:80] or "Someone"
+    preview = str(msg.get("text") or "").strip()
+    if len(preview) > 180:
+        preview = preview[:177] + "..."
+    body = f"{nick}: {preview}" if preview else f"{nick} mentioned you"
+    return f"#{room} · Relay Chat", body, f"{key}-{mid.lower()}", key
+
+
 def _notify_java(
     title: str,
     body: str,
@@ -190,7 +244,7 @@ def _after_websocket_broadcast(data: object) -> None:
     if peeked is not None and peeked not in NOTIFY_WORTHY_TYPES:
         # lxmf.delivery notifications also arrive as nested shapes without
         # matching the type peek allowlist when type is absent from head.
-        if peeked not in ("lxmf.delivery", "lxmf_message_created"):
+        if peeked not in ("lxmf.delivery", "lxmf_message_created", "rrc.message"):
             return
     try:
         payload = json.loads(data)
@@ -227,6 +281,20 @@ def _after_websocket_broadcast(data: object) -> None:
             title = "Missed call"
             body = "Missed call"
         _notify_missed_call_java(title, body, h)
+        return
+    if t == "rrc.message":
+        room_notice = relay_mention_notification(payload)
+        if room_notice:
+            # A background broadcast is forwarded through the wrapped method
+            # on the main loop. Both frames must share one native alert.
+            with _room_notice_lock:
+                dedupe = room_notice[2]
+                if dedupe in _room_notice_ids:
+                    return
+                _room_notice_ids[dedupe] = None
+                if len(_room_notice_ids) > 512:
+                    _room_notice_ids.popitem(last=False)
+            _notify_java(*room_notice, direct=False)
         return
     pair = lxmf_delivery_notification_text(payload)
     if not pair:

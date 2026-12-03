@@ -769,3 +769,8 @@ def test_connect_worker_dedupes_path_requests(tmp_path, monkeypatch):
     hub._connect_worker()
     assert calls == [1]
     assert hub.status == RRCHub.STATUS_FAILED
+
+
+def test_mention_keeps_spaces_in_the_actual_nickname():
+    assert proto.text_mentions("@Test User Hello", "Test User")
+    assert not proto.text_mentions("@TestUser Hello", "Test User")

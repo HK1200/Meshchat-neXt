@@ -26,6 +26,18 @@ public class CallNotificationTrustedActionTest {
     }
 
     @Test
+    public void relayNoticesOpenOnlyTheirValidatedHubAndRoom() {
+        String hub = "0123456789abcdef0123456789abcdef";
+        Assert.assertEquals("meshchatnext://app/relay-chat?hub=" + hub + "&room=general%20chat",
+            AndroidNotificationBridge.messageOpenUri("rrc-" + hub + "-67656e6572616c2063686174"));
+        Assert.assertEquals("meshchatnext://app/relay-chat?hub=" + hub + "&room=caf%C3%A9",
+            AndroidNotificationBridge.messageOpenUri("rrc-" + hub + "-636166c3a9"));
+        Assert.assertEquals("meshchatnext://app/messages", AndroidNotificationBridge.messageOpenUri("rrc-" + hub + "-ff"));
+        Assert.assertEquals("meshchatnext://app/messages", AndroidNotificationBridge.messageOpenUri("rrc-" + hub + "-0a"));
+        Assert.assertEquals("meshchatnext://app/messages", AndroidNotificationBridge.messageOpenUri("rrc-" + hub + "-f"));
+    }
+
+    @Test
     public void openConversationsDoNotSuppressAlertsAfterBackgrounding() {
         AndroidNotificationBridge.setOpenConversationHashes("meshcore-example,rns-peer");
         AndroidNotificationBridge.setConversationUiForeground(true);

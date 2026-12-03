@@ -14,6 +14,7 @@ from meshchatnext.android_push_bridge import (
 @pytest.fixture(autouse=True)
 def reset_ws_hook_flag():
     android_push_bridge._ws_hook_installed = False
+    android_push_bridge._room_notice_ids.clear()
     yield
     android_push_bridge._ws_hook_installed = False
 
@@ -495,3 +496,101 @@ async def test_hook_preserves_internal_coalescing_option(monkeypatch):
     payload = {"type": "announced"}
     assert await Rmc().websocket_broadcast(payload, _skip_coalesce=True) == "flushed"
     assert seen == [(payload, True)]
+
+
+def _room_mention_payload():
+    return {
+        "type": "rrc.message",
+        "hub_hash": "a" * 32,
+        "room": "general chat",
+        "mention": True,
+        "message": {
+            "kind": "msg",
+            "room": "general chat",
+            "nick": "Mint test",
+            "text": "@Test user Hello",
+            "mid": "1234567890abcdef",
+            "mention": True,
+        },
+    }
+
+
+def test_room_mention_reaches_native_bridge_with_room_destination(monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        android_push_bridge, "_notify_java", lambda *a, **kw: calls.append((a, kw))
+    )
+    android_push_bridge._after_websocket_broadcast(json.dumps(_room_mention_payload()))
+    assert len(calls) == 1
+    args, options = calls[0]
+    assert args[0] == "#general chat · Relay Chat"
+    assert args[1] == "Mint test: @Test user Hello"
+    assert args[2] == "rrc-" + "a" * 32 + "-67656e6572616c2063686174-1234567890abcdef"
+    assert args[3] == "rrc-" + "a" * 32 + "-67656e6572616c2063686174"
+    assert options == {"direct": False}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"mention": False},
+        {"message": {"kind": "notice"}},
+        {"message": {"kind": "msg", "delivery": "sent"}},
+        {"hub_hash": "bad"},
+        {"room": ""},
+        {"room": "bad\nroom"},
+        {"message": {"kind": "msg", "mid": "bad"}},
+    ],
+)
+def test_room_alert_skips_non_mentions_updates_and_invalid_routes(monkeypatch, change):
+    payload = _room_mention_payload()
+    if "message" in change:
+        payload["message"].update(change["message"])
+    else:
+        payload.update(change)
+    calls = []
+    monkeypatch.setattr(
+        android_push_bridge, "_notify_java", lambda *a, **kw: calls.append(a)
+    )
+    android_push_bridge._after_websocket_broadcast(json.dumps(payload))
+    assert calls == []
+
+
+@pytest.mark.parametrize("suppress", ["dnd", "open"])
+def test_room_mention_obeys_native_dnd_and_open_room(monkeypatch, suppress):
+    key = "rrc-" + "a" * 32 + "-67656e6572616c2063686174"
+    calls = []
+    monkeypatch.setattr(
+        android_push_bridge, "_notify_java", lambda *a, **kw: calls.append(a)
+    )
+    monkeypatch.setattr(android_push_bridge, "_dnd_enabled", lambda: suppress == "dnd")
+    monkeypatch.setattr(
+        android_push_bridge,
+        "_is_open_conversation",
+        lambda h: suppress == "open" and h == key,
+    )
+    android_push_bridge._after_websocket_broadcast(json.dumps(_room_mention_payload()))
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_room_mention_forwarded_through_the_main_loop_alerts_once(monkeypatch):
+    monkeypatch.setattr(android_push_bridge, "_is_chaquopy_android", lambda: True)
+    calls = []
+    monkeypatch.setattr(
+        android_push_bridge, "_notify_java", lambda *a, **kw: calls.append(a)
+    )
+
+    class Forwarded:
+        async def websocket_broadcast(self, data, *, _skip_coalesce=False):
+            if not _skip_coalesce:
+                return await self.websocket_broadcast(data, _skip_coalesce=True)
+            return "delivered"
+
+    install_websocket_hook(Forwarded)
+    event = _room_mention_payload()
+    assert await Forwarded().websocket_broadcast(json.dumps(event)) == "delivered"
+    assert len(calls) == 1
+    event["message"]["mid"] = "fedcba0987654321"
+    await Forwarded().websocket_broadcast(json.dumps(event))
+    assert len(calls) == 2

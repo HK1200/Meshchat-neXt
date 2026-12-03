@@ -23,8 +23,17 @@ class NotificationUtils {
     }
 
     static _meshCoreContext = "";
+    static _relayContext = "";
     static _rnsNotificationContext = [];
     static _notificationDnd = false;
+
+    static setRelayNotificationContext(key) {
+        NotificationUtils._relayContext = key || "";
+        NotificationUtils.syncAndroidNotificationContext(
+            NotificationUtils._rnsNotificationContext,
+            NotificationUtils._notificationDnd
+        );
+    }
 
     static setMeshCoreNotificationContext(key) {
         NotificationUtils._meshCoreContext = key || "";
@@ -264,7 +273,7 @@ class NotificationUtils {
         }
         try {
             if (typeof window.MeshchatNextAndroid.setOpenConversationHashes === "function") {
-                const joined = [...(hashes || []), NotificationUtils._meshCoreContext]
+                const joined = [...(hashes || []), NotificationUtils._meshCoreContext, NotificationUtils._relayContext]
                     .map((h) => NotificationUtils._normalizeHash(h))
                     .filter(Boolean)
                     .join(",");
