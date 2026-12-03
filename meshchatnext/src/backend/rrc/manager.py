@@ -385,6 +385,22 @@ class RRCHub:
             self.status_text = text
         self.manager._notify_change(self)
 
+    def _has_usable_path(self):
+        if not RNS.Transport.has_path(self.hub_hash):
+            return False
+        interface = RNS.Transport.next_hop_interface(self.hub_hash)
+        if (
+            interface is not None
+            and interface.online
+            and not getattr(interface, "detached", False)
+            and interface in RNS.Transport.interfaces
+        ):
+            return True
+        # expire_path marks a timestamp; has_path can remain true until the
+        # transport's next cull. Never start a link on that retired interface.
+        RNS.Transport.expire_path(self.hub_hash)
+        return False
+
     def connect(self, reset_attempts=True):
         """Start a connect attempt.
 
@@ -449,7 +465,7 @@ class RRCHub:
             self.link = link
         self._set_status(RRCHub.STATUS_CONNECTING, "Connected locally, sending HELLO")
         self._hello_thread = threading.Thread(
-            target=self._hello_loop, daemon=True, name="mcx-rrc"
+            target=self._hello_loop, args=(link,), daemon=True, name="mcx-rrc"
         )
         self._hello_thread.start()
 
@@ -471,7 +487,7 @@ class RRCHub:
                 gate.acquire()
             try:
                 path_wait = timeout_s
-                if not RNS.Transport.has_path(self.hub_hash):
+                if not self._has_usable_path():
                     try:
                         path_wait = path_response_window(self.hub_hash)
                     except Exception:
@@ -487,14 +503,12 @@ class RRCHub:
                 deadline = time.monotonic() + path_wait
                 while time.monotonic() < deadline:
                     hub_identity = RNS.Identity.recall(self.hub_hash)
-                    if hub_identity is not None and RNS.Transport.has_path(
-                        self.hub_hash
-                    ):
+                    if hub_identity is not None and self._has_usable_path():
                         break
                     hub_identity = None
                     now_m = time.monotonic()
                     if (
-                        not RNS.Transport.has_path(self.hub_hash)
+                        not self._has_usable_path()
                         and now_m - self._last_path_request >= CONNECT_PATH_RETRY_S
                         and self._take_path_request_token()
                     ):
@@ -544,14 +558,40 @@ class RRCHub:
                 self._hub_identity_hash = hub_identity.hash
 
             self._stop_hello.clear()
+
+            def established(current_link):
+                with self._lock:
+                    current = not self._manual_disconnect and (
+                        epoch is None or epoch == self._connect_epoch
+                    )
+                    if current:
+                        # RNS can establish before its constructor returns.
+                        # Publish before HELLO reads self.link.
+                        self.link = current_link
+                if not current:
+                    with contextlib.suppress(Exception):
+                        current_link.teardown()
+                    return
+                self._on_established(current_link)
+
+            def closed(current_link):
+                with self._lock:
+                    if epoch is not None and epoch != self._connect_epoch:
+                        return
+                self._on_closed(current_link)
+
             link = RNS.Link(
                 hub_dest,
-                established_callback=self._on_established,
-                closed_callback=self._on_closed,
+                established_callback=established,
+                closed_callback=closed,
             )
             link.set_packet_callback(lambda data, pkt: self._on_packet(data))
             with self._lock:
-                if epoch is not None and epoch != self._connect_epoch:
+                if (
+                    self._manual_disconnect
+                    or link.status == RNS.Link.CLOSED
+                    or (epoch is not None and epoch != self._connect_epoch)
+                ):
                     # A newer connect() already owns the session: drop this
                     # attempt's link instead of racing two live links.
                     with contextlib.suppress(Exception):
@@ -646,15 +686,17 @@ class RRCHub:
         self._set_status(RRCHub.STATUS_CONNECTING, "Identified, sending HELLO")
 
         self._hello_thread = threading.Thread(
-            target=self._hello_loop, daemon=True, name="mcx-rrc"
+            target=self._hello_loop, args=(link,), daemon=True, name="mcx-rrc"
         )
         self._hello_thread.start()
 
-    def _hello_loop(self):
+    def _hello_loop(self, expected_link=None):
         attempts = 0
         while not self._stop_hello.is_set() and not self.welcomed and attempts < 5:
             with self._lock:
                 cur_link = self.link
+                if expected_link is not None and cur_link is not expected_link:
+                    return
             if cur_link is None or cur_link.status != RNS.Link.ACTIVE:
                 if self.status == RRCHub.STATUS_CONNECTING:
                     self._on_closed(cur_link)
@@ -665,7 +707,9 @@ class RRCHub:
                 self._log("HELLO send failed: " + str(e), RNS.LOG_ERROR)
             attempts += 1
             self._stop_hello.wait(timeout=3.0)
-        if not self.welcomed and not self._stop_hello.is_set():
+        with self._lock:
+            current = expected_link is None or self.link is expected_link
+        if current and not self.welcomed and not self._stop_hello.is_set():
             self._fail_welcome_timeout()
 
     def _fail_welcome_timeout(self):
@@ -705,8 +749,9 @@ class RRCHub:
         self._raw_send(link, payload)
 
     def _on_closed(self, link):
-        self._stop_hello.set()
         with self._lock:
+            if link is None:
+                return
             if getattr(self, "_last_closed_link", None) is link:
                 # Same dead link delivered twice (watchdog teardown after
                 # RNS already reported the close, or a second teardown):
@@ -716,6 +761,7 @@ class RRCHub:
                 # A stale teardown callback (late watchdog close or a racing
                 # reconnect) must not tear down the current live session.
                 return
+            self._stop_hello.set()
             self._last_closed_link = link
             was_welcomed = self.welcomed
             rooms = list(self.rooms)

@@ -14,6 +14,7 @@ recent connect bugs:
 import contextlib
 import threading
 import time
+from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
@@ -37,6 +38,7 @@ class FakeIdentity:
 class FakeLink:
     """Stand-in RNS Link; establishment driven by test flags."""
 
+    PENDING, ACTIVE, CLOSED = RNS.Link.PENDING, RNS.Link.ACTIVE, RNS.Link.CLOSED
     made: ClassVar[list] = []
     _establish: ClassVar[threading.Event] = threading.Event()
 
@@ -78,8 +80,14 @@ def _install_fakes(monkeypatch, fake):
     def recall(h):
         return fake["identity"] if state["identity"] else None
 
-    def fake_link(dest, **kw):
-        return FakeLink(dest, **kw)
+    interface = SimpleNamespace(online=True, detached=False)
+    monkeypatch.setattr(RNS.Transport, "interfaces", [interface])
+    monkeypatch.setattr(
+        RNS.Transport,
+        "next_hop_interface",
+        lambda _: interface if state["path"] else None,
+    )
+    monkeypatch.setattr(RNS.Transport, "expire_path", lambda _: None)
 
     monkeypatch.setattr(rrc_manager, "slowest_online_bitrate", lambda *a, **k: None)
     monkeypatch.setattr(rrc_manager, "path_response_window", lambda *a, **k: 0.05)
@@ -88,7 +96,7 @@ def _install_fakes(monkeypatch, fake):
     monkeypatch.setattr(RNS.Transport, "has_path", staticmethod(has_path))
     monkeypatch.setattr(RNS.Transport, "request_path", staticmethod(request_path))
     monkeypatch.setattr(RNS.Identity, "recall", staticmethod(recall))
-    monkeypatch.setattr(RNS, "Link", fake_link)
+    monkeypatch.setattr(RNS, "Link", FakeLink)
     return state
 
 

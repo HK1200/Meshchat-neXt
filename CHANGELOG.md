@@ -1,5 +1,10 @@
 # Meshchat neXt changelog
 
+## Unreleased
+
+- Preserve Relay Chat handshakes when late callbacks arrive from a retired connection, and avoid opening links over retired interface paths. This brings neXt into line with Family’s existing connection handling.
+- Keep Nomad heading anchors compatible while avoiding the suffix expression reported by CodeQL, and verify installed parser bytes before bundling a release.
+
 ## 0.1.32
 
 - Restore the Android messaging backend when Android recreates the background connection service after process death. Recovery reuses the existing local profile and identity, respects remote-backend mode and pending storage migrations, and keeps the current screen's radio bridges intact.
