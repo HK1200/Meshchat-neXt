@@ -1,6 +1,12 @@
 # Meshchat neXt changelog
 
-## 0.1.33
+## 0.1.34
+
+- Include the Relay Chat reconnect and Nomad parser repairs from the unpublished 0.1.33 candidate.
+- Verify the Alpine Linux package using a checksum-pinned official root filesystem, retaining the actual package install gate while avoiding a separate Docker Hub image download.
+- Keep matching Android, Windows, macOS and Linux versions, the existing Android signing key and the signed updater identity.
+
+## 0.1.33 (unpublished candidate)
 
 - Preserve Relay Chat handshakes when late callbacks arrive from a retired connection, and avoid opening links over retired interface paths. This brings neXt into line with Family’s existing connection handling.
 - Keep Nomad heading anchors compatible while avoiding the suffix expression reported by CodeQL, and verify installed parser bytes before bundling a release.

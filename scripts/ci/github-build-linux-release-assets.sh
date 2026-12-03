@@ -213,8 +213,8 @@ if [ "${SKIP_ELECTRON:-0}" != 1 ]; then
                 # apks were rejected by apk 2.x and 3.x alike. This catches
                 # format regressions before publish.
                 echo "Verifying apk installs under apk-tools..."
-                "$_ctr" run --rm -v "$PWD/dist:/p:ro" alpine:3.20 \
-                    apk add --allow-untrusted --no-cache "/p/$(basename "$_apk_file")"
+                python3 scripts/ci/verify-alpine-package.py \
+                    --container "$_ctr" "$_apk_file"
             else
                 echo "docker/podman unavailable; skipping apk install gate." >&2
             fi
