@@ -1,6 +1,8 @@
 # Meshchat neXt changelog
 
-## 0.1.35
+## 0.1.36
+
+- Upgrade and pin DOMPurify to 3.4.18, including transitive resolutions, for GHSA-qm7q-q8h9-jg8q. Existing renderers do not enable the affected SAFE_FOR_TEMPLATES option.
 
 - Show Android notifications for live Relay Chat mentions and open the matching hub and room when selected. Keep ordinary room posts quiet and respect Do Not Disturb and the currently open room.
 - Prevent duplicate mention alerts when the same live event passes through the main loop twice, and preserve nicknames containing spaces.
