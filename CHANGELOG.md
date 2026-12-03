@@ -1,9 +1,10 @@
 # Meshchat neXt changelog
 
-## Unreleased
+## 0.1.33
 
 - Preserve Relay Chat handshakes when late callbacks arrive from a retired connection, and avoid opening links over retired interface paths. This brings neXt into line with Family’s existing connection handling.
 - Keep Nomad heading anchors compatible while avoiding the suffix expression reported by CodeQL, and verify installed parser bytes before bundling a release.
+- Keep the same release version across Android, Windows, macOS and Linux packages.
 
 ## 0.1.32
 
