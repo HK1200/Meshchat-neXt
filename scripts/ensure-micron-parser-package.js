@@ -15,6 +15,16 @@ if (!fs.existsSync(packageDir) || !fs.existsSync(entryPath)) {
     process.exit(1);
 }
 
+// A restored package-manager cache must not silently put an older parser in
+// the release bundle after a reviewed local vendor repair.
+const vendoredEntry = path.join(__dirname, "..", "vendor", "micron-parser-js", "js", "micron-parser.js");
+if (!fs.existsSync(vendoredEntry) || !fs.readFileSync(entryPath).equals(fs.readFileSync(vendoredEntry))) {
+    console.error(
+        "Installed micron-parser does not match the reviewed vendored source. Refresh dependencies before building."
+    );
+    process.exit(1);
+}
+
 const packageJson = {
     name: "micron-parser",
     version: "0.0.0",
