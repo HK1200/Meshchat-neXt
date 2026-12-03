@@ -3862,6 +3862,7 @@
             "announce_settings_failed": "Nie udało się zapisać ustawień anonsów",
             "executable_pages_enabled_label": "Włącz strony wykonywalne",
             "executable_pages_warning": "Po włączeniu strony oznaczone jako wykonywalne działają na tej maszynie jak skrypty. Domyślnie wyłączone.",
+            "static_pages_only_hint": "To urządzenie udostępnia statyczne strony i pliki. Strony wykonywalne wymagają aplikacji komputerowej.",
             "page_executable_label": "Strona wykonywalna",
             "executable_badge": "Wykonywalna",
             "failed_load": "Nie udało się załadować węzłów",

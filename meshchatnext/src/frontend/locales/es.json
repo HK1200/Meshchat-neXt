@@ -3862,6 +3862,7 @@
             "announce_settings_failed": "No se pudieron guardar los ajustes de anuncio",
             "executable_pages_enabled_label": "Activar páginas ejecutables",
             "executable_pages_warning": "Si se activa, las páginas marcadas como ejecutables se ejecutan como scripts en esta máquina. Desactivado por defecto.",
+            "static_pages_only_hint": "Este dispositivo aloja páginas estáticas y archivos. Las páginas ejecutables requieren la aplicación de escritorio.",
             "page_executable_label": "Página ejecutable",
             "executable_badge": "Ejecutable",
             "failed_load": "No se pudieron cargar los nodos",

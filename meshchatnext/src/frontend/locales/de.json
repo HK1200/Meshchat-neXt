@@ -3862,6 +3862,7 @@
             "announce_settings_failed": "Ankündigungseinstellungen konnten nicht gespeichert werden",
             "executable_pages_enabled_label": "Ausführbare Seiten aktivieren",
             "executable_pages_warning": "Wenn aktiviert, laufen als ausführbar markierte Seiten als Skripte auf diesem Rechner. Standardmäßig aus.",
+            "static_pages_only_hint": "Dieses Gerät stellt statische Seiten und Dateien bereit. Ausführbare Seiten benötigen die Desktop-App.",
             "page_executable_label": "Ausführbare Seite",
             "executable_badge": "Ausführbar",
             "failed_load": "Knoten konnten nicht geladen werden",

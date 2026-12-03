@@ -3862,6 +3862,7 @@
             "announce_settings_failed": "Ilmoitusasetusten tallennus epäonnistui",
             "executable_pages_enabled_label": "Ota suoritettavat sivut käyttöön",
             "executable_pages_warning": "Kun tämä on päällä, suoritettaviksi merkityt sivut ajetaan skripteinä tällä koneella. Oletuksena pois.",
+            "static_pages_only_hint": "Tämä laite jakaa staattisia sivuja ja tiedostoja. Suoritettavat sivut edellyttävät työpöytäsovellusta.",
             "page_executable_label": "Suoritettava sivu",
             "executable_badge": "Suoritettava",
             "failed_load": "Solmuja ei voitu ladata",

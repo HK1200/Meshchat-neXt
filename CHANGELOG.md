@@ -1,5 +1,12 @@
 # Meshchat neXt changelog
 
+## 0.1.35
+
+- Show Android notifications for live Relay Chat mentions and open the matching hub and room when selected. Keep ordinary room posts quiet and respect Do Not Disturb and the currently open room.
+- Prevent duplicate mention alerts when the same live event passes through the main loop twice, and preserve nicknames containing spaces.
+- Explain static-only page hosting on devices that report that capability, while keeping executable pages available on desktop neXt.
+- Keep matching Android, Windows, macOS and Linux versions and the existing signing and updater identities.
+
 ## 0.1.34
 
 - Include the Relay Chat reconnect and Nomad parser repairs from the unpublished 0.1.33 candidate.

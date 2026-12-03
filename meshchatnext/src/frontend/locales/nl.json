@@ -3862,6 +3862,7 @@
             "announce_settings_failed": "Opslaan van aankondigingsinstellingen mislukt",
             "executable_pages_enabled_label": "Uitvoerbare pagina's inschakelen",
             "executable_pages_warning": "Als dit aan staat, draaien als uitvoerbaar gemarkeerde pagina's als scripts op deze machine. Standaard uit.",
+            "static_pages_only_hint": "Dit apparaat host statische pagina’s en bestanden. Uitvoerbare pagina’s vereisen de desktopapp.",
             "page_executable_label": "Uitvoerbare pagina",
             "executable_badge": "Uitvoerbaar",
             "failed_load": "Knooppunten laden mislukt",

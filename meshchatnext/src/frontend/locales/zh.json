@@ -3862,6 +3862,7 @@
             "announce_settings_failed": "保存公告设置失败",
             "executable_pages_enabled_label": "启用可执行页面",
             "executable_pages_warning": "启用后，标记为可执行的页面会在本机以脚本运行。默认关闭。",
+            "static_pages_only_hint": "此设备可托管静态页面和文件。可执行页面需要桌面应用。",
             "page_executable_label": "可执行页面",
             "executable_badge": "可执行",
             "failed_load": "加载节点失败",

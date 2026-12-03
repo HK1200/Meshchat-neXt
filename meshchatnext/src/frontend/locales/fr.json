@@ -3862,6 +3862,7 @@
             "announce_settings_failed": "Impossible d'enregistrer les paramètres d'annonce",
             "executable_pages_enabled_label": "Activer les pages exécutables",
             "executable_pages_warning": "Une fois activé, les pages marquées exécutables s'exécutent comme des scripts sur cette machine. Désactivé par défaut.",
+            "static_pages_only_hint": "Cet appareil héberge des pages statiques et des fichiers. Les pages exécutables nécessitent l’application de bureau.",
             "page_executable_label": "Page exécutable",
             "executable_badge": "Exécutable",
             "failed_load": "Impossible de charger les nœuds",

@@ -3862,6 +3862,7 @@
             "announce_settings_failed": "Impossibile salvare le impostazioni annuncio",
             "executable_pages_enabled_label": "Abilita pagine eseguibili",
             "executable_pages_warning": "Se abilitato, le pagine contrassegnate come eseguibili vengono avviate come script su questa macchina. Disattivato di default.",
+            "static_pages_only_hint": "Questo dispositivo ospita pagine statiche e file. Le pagine eseguibili richiedono l’app desktop.",
             "page_executable_label": "Pagina eseguibile",
             "executable_badge": "Eseguibile",
             "failed_load": "Impossibile caricare i nodi",

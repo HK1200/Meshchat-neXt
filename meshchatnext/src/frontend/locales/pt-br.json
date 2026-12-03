@@ -3862,6 +3862,7 @@
             "announce_settings_failed": "Falha ao salvar as configurações de anúncio",
             "executable_pages_enabled_label": "Ativar páginas executáveis",
             "executable_pages_warning": "Quando ativado, as páginas marcadas como executáveis são executadas como scripts nesta máquina. Desativado por padrão.",
+            "static_pages_only_hint": "Este dispositivo hospeda páginas estáticas e arquivos. Páginas executáveis exigem o aplicativo para computador.",
             "page_executable_label": "Página executável",
             "executable_badge": "Executável",
             "failed_load": "Falha ao carregar nós",

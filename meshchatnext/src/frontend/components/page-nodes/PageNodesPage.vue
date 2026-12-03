@@ -206,11 +206,18 @@
                             <Toggle
                                 id="mesh-server-executable-pages-enabled"
                                 v-model="announceSettingsForm.executable_pages_enabled"
+                                :disabled="selectedNode.executable_pages_supported === false"
                                 :label="$t('tools.mesh_server.executable_pages_enabled_label')"
                             />
                         </div>
                         <div class="text-xs text-sem-fg-muted">
-                            {{ $t("tools.mesh_server.executable_pages_warning") }}
+                            {{
+                                $t(
+                                    selectedNode.executable_pages_supported === false
+                                        ? "tools.mesh_server.static_pages_only_hint"
+                                        : "tools.mesh_server.executable_pages_warning"
+                                )
+                            }}
                         </div>
                         <div class="flex items-center justify-between gap-3">
                             <Toggle
@@ -355,6 +362,9 @@
                                 <Toggle
                                     id="mesh-server-page-executable"
                                     v-model="editingPageExecutable"
+                                    :disabled="
+                                        selectedNode.executable_pages_supported === false && !editingPageExecutable
+                                    "
                                     :label="$t('tools.mesh_server.page_executable_label')"
                                 />
                             </div>

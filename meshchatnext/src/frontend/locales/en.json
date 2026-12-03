@@ -3862,6 +3862,7 @@
             "announce_settings_failed": "Failed to save announce settings",
             "executable_pages_enabled_label": "Enable executable pages",
             "executable_pages_warning": "When enabled, pages marked executable run as scripts on this machine. Off by default.",
+            "static_pages_only_hint": "This device hosts static pages and files. Executable pages require the desktop app.",
             "page_executable_label": "Executable page",
             "executable_badge": "Executable",
             "failed_load": "Failed to load nodes",

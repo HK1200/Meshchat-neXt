@@ -191,6 +191,46 @@ describe("PageNodesPage.vue", () => {
         expect(axiosMock.post).toHaveBeenCalledWith("/api/v1/page-nodes", { name: "Fresh Node" });
     });
 
+    it("explains static-only hosting and disables unsupported executable choices", async () => {
+        axiosMock.get.mockResolvedValue({ data: [makeNode({ executable_pages_supported: false })] });
+        const wrapper = mountPage();
+        await vi.waitFor(() => expect(wrapper.vm.nodes.length).toBe(1));
+        wrapper.vm.selectNode(wrapper.vm.nodes[0]);
+        wrapper.vm.editingPage = "index.mu";
+        await wrapper.vm.$nextTick();
+
+        expect(wrapper.get("#mesh-server-executable-pages-enabled").element.disabled).toBe(true);
+        expect(wrapper.get("#mesh-server-page-executable").element.disabled).toBe(true);
+        expect(wrapper.text()).toContain("This device hosts static pages and files.");
+        await wrapper.vm.saveAnnounceSettings();
+        expect(axiosMock.patch).toHaveBeenCalledWith(`/api/v1/page-nodes/${NODE_ID}/announce-settings`, {
+            announce_enabled: true,
+            announce_interval_seconds: 900,
+            executable_pages_enabled: false,
+        });
+    });
+
+    it("lets the owner convert a restored script to reviewed static content", async () => {
+        axiosMock.get.mockResolvedValue({ data: [makeNode({ executable_pages_supported: false })] });
+        const wrapper = mountPage();
+        await vi.waitFor(() => expect(wrapper.vm.nodes.length).toBe(1));
+        wrapper.vm.selectNode(wrapper.vm.nodes[0]);
+        wrapper.vm.editingPage = "index.mu";
+        wrapper.vm.editingPageContent = "Static content reviewed before publication";
+        wrapper.vm.editingPageExecutable = true;
+        await wrapper.vm.$nextTick();
+        const executable = wrapper.get("#mesh-server-page-executable");
+        expect(executable.element.disabled).toBe(false);
+        await executable.setValue(false);
+        expect(executable.element.disabled).toBe(true);
+        await wrapper.vm.savePage();
+        expect(axiosMock.post).toHaveBeenCalledWith(`/api/v1/page-nodes/${NODE_ID}/pages`, {
+            name: "index.mu",
+            content: "Static content reviewed before publication",
+            executable: false,
+        });
+    });
+
     it("saves page executable flag via POST API", async () => {
         const wrapper = mountPage();
         await vi.waitFor(() => expect(wrapper.vm.nodes.length).toBe(1));

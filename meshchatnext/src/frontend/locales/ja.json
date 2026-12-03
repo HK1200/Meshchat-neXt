@@ -3862,6 +3862,7 @@
             "announce_settings_failed": "アナウンス設定の保存に失敗しました",
             "executable_pages_enabled_label": "実行可能ページを有効化",
             "executable_pages_warning": "有効にすると、実行可能とマークされたページがこのマシン上でスクリプトとして実行されます。デフォルトはオフです。",
+            "static_pages_only_hint": "このデバイスでは静的なページとファイルを公開できます。実行可能なページにはデスクトップアプリが必要です。",
             "page_executable_label": "実行可能ページ",
             "executable_badge": "実行可能",
             "failed_load": "ノードの読み込みに失敗しました",

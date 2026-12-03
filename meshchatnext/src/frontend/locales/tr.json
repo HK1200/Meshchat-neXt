@@ -3862,6 +3862,7 @@
             "announce_settings_failed": "Duyuru ayarları kaydedilemedi",
             "executable_pages_enabled_label": "Yürütülebilir sayfaları etkinleştir",
             "executable_pages_warning": "Etkinleştirildiğinde, yürütülebilir olarak işaretlenen sayfalar bu makinede betik olarak çalışır. Varsayılan olarak kapalıdır.",
+            "static_pages_only_hint": "Bu cihaz statik sayfaları ve dosyaları barındırır. Çalıştırılabilir sayfalar masaüstü uygulamasını gerektirir.",
             "page_executable_label": "Yürütülebilir sayfa",
             "executable_badge": "Yürütülebilir",
             "failed_load": "Düğümler yüklenemedi",
