@@ -28,9 +28,14 @@
             "path": "vendor/micron-parser-js",
             "commit": "ce24ce44adf804230a16520a9f79cd5f183c0bb5",
             "files": {
+                "js/micron-parser.js": "f07df5e5820c24bafa386041605863cd2bb6f9d121dd8d149ea4d9ba722522a1",
+                "LICENSE": "6b0382b16279f26ff69014300541967a356a666eb0b91b422f6862f6b7dad17e"
+            },
+            "upstream_files": {
                 "js/micron-parser.js": "5652d7e82f44c4bcbf25f8de36260a6c98e51836a9e6238c221950e8cc75cb03",
                 "LICENSE": "6b0382b16279f26ff69014300541967a356a666eb0b91b422f6862f6b7dad17e"
-            }
+            },
+            "local_changes": "vendor/micron-parser-js/UPSTREAM.json"
         }
     ]
 }

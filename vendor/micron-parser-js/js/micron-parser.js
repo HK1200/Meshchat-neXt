@@ -195,11 +195,10 @@ class MicronParser {
     static slugifyMicron(text) {
         if (text == null) return "";
         const stripped = String(text).replace(MicronParser._MICRON_STRIP_RE, "");
-        return stripped
-            .replace(/[^A-Za-z0-9]+/g, "-")
-            .replace(/^-+/, "")
-            .replace(/-+$/, "")
-            .toLowerCase();
+        // Match complete words so heading anchors need no backtracking trim
+        // over text received from a remote Nomad page.
+        const words = stripped.match(/[A-Za-z0-9]+/g);
+        return words ? words.join("-").toLowerCase() : "";
     }
 
     static _resolveEmptyAnchors(root) {
