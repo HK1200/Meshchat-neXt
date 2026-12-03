@@ -175,14 +175,7 @@ jobs:
                   sudo apt-get update
                   sudo apt-get install -y build-essential cmake pkg-config patchelf
 
-            - name: Install Rust toolchain
-              run: |
-                  curl -sSfL https://sh.rustup.rs -o rustup-init.sh
-                  chmod +x rustup-init.sh
-                  ./rustup-init.sh -y --profile minimal --default-toolchain stable
-                  echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-
-            - name: Install Android NDK for Chaquopy native wheels
+            - name: Install Android NDK for SIP and Expat
               run: |
                   set -euo pipefail
                   SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
@@ -201,6 +194,11 @@ jobs:
                       echo "ANDROID_HOME=${SDK_ROOT}"
                       echo "ANDROID_SDK_ROOT=${SDK_ROOT}"
                   } >> "${GITHUB_ENV}"
+
+            # Use the same reviewed, 16 KB-qualified wheels as public releases.
+            # Rebuilding a partial set can silently fall back to older PyPI wheels.
+            - name: Restore checksum-pinned qualified Android inputs
+              run: python scripts/android/restore-qualified-inputs.py
 
             - name: Provision missing Android Opus libraries
               run: |
@@ -221,9 +219,6 @@ jobs:
 
             - name: Build checksum-pinned Expat security backport
               run: python scripts/android/provision-expat.py --abis x86_64
-
-            - name: Build Android wheels (x86_64 only)
-              run: bash scripts/build-android-wheels-local.sh --python-minor "${PYTHON_VERSION}" --chaquopy-ref "${CHAQUOPY_REF}" --abis x86_64
 
             - name: Build Meshchat neXt wheel for repository bundle
               run: |
@@ -271,6 +266,9 @@ jobs:
                   chmod +x gradlew
                   ./gradlew --no-daemon -PmeshchatnextAbis=x86_64 :app:assembleDebug
 
+            - name: Audit every nested native payload and 16 KB layout
+              run: python scripts/android/verify-native-apk.py android/app/build/outputs/apk/debug/app-debug.apk --abis x86_64 --layout-only --report temp-tests/android-native-layout-smoke.json
+
             - name: Verify packaged Expat security backport
               run: python scripts/android/verify-apk-expat.py --provenance android/.expat-runtime-maven/PROVENANCE.json --abis x86_64 android/app/build/outputs/apk/debug/*.apk
 
@@ -312,6 +310,8 @@ jobs:
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: android-background-recovery-${{ github.run_id }}
-                  path: temp-tests/android-background-recovery/proof.json
+                  path: |
+                      temp-tests/android-background-recovery/
+                      temp-tests/android-native-layout-smoke.json
                   if-no-files-found: warn
                   retention-days: 7

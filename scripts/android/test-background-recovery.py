@@ -207,6 +207,26 @@ def main():
     except BaseException as error:
         report["error"] = type(error).__name__ + ": " + str(error)[:400]
         save()
+        # This program rejects physical devices before any ADB command. Retain
+        # the disposable emulator's actual lifecycle evidence on failure instead
+        # of replacing a missing service with an unexplained timeout or retry.
+        diagnostics = {}
+        commands = {
+            "services": ("shell", "dumpsys", "activity", "services", args.package),
+            "activities": ("shell", "dumpsys", "activity", "activities"),
+            "window": ("shell", "dumpsys", "window"),
+            "logcat": ("logcat", "-d", "-t", "1500", "-v", "time"),
+        }
+        for name, command in commands.items():
+            try:
+                data = adb(*command, check=False)
+                target = args.report.parent / (name + ".txt")
+                target.write_bytes(data)
+                diagnostics[name] = {"saved": True, "bytes": len(data)}
+            except Exception as diagnostic_error:
+                diagnostics[name] = {"error": type(diagnostic_error).__name__}
+        report["failure_diagnostics"] = diagnostics
+        save()
         raise
     finally:
         adb("forward", "--remove", f"tcp:{args.host_port}", check=False)
