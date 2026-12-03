@@ -30,7 +30,7 @@ permissions:
     contents: read
 
 concurrency:
-    group: android-emulator-smoke-${{ github.ref }}
+    group: android-emulator-smoke-${{ github.ref }}-${{ github.event.inputs.api_level || '30' }}
     cancel-in-progress: true
 
 env:
@@ -302,7 +302,9 @@ jobs:
                   disable-animations: true
                   script: |
                       MESHCHATNEXT_SMOKE_TIMEOUT_SEC=180 bash scripts/ci/android-emulator-smoke.sh "$(ls -1 android/app/build/outputs/apk/debug/*.apk | head -n 1)"
-                      python3 scripts/android/test-background-recovery.py --serial "$(adb get-serialno)" --report temp-tests/android-background-recovery/proof.json
+                      # Match the existing Permission checkup's background-battery grant.
+                      # The fixture records and restores only this emulator app's policy.
+                      python3 scripts/android/test-background-recovery.py --serial "$(adb get-serialno)" --grant-background-battery-access --report temp-tests/android-background-recovery/proof.json
                       python3 scripts/android/test-sip-codec.py --abi x86_64 --apk "$(ls -1 android/app/build/outputs/apk/debug/*.apk | head -n 1)"
 
             - name: Retain actual background recovery result

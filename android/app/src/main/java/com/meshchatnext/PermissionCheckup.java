@@ -90,7 +90,7 @@ final class PermissionCheckup {
         PowerManager power = activity.getSystemService(PowerManager.class);
         if (power != null) {
             steps.add(new Step("Background battery access",
-                "Allow neXt’s background service to stay available longer for calls and messages. This can use more battery.",
+                "Allow automatic connection recovery after Android restarts neXt in the background. Without this access, Android may stop the connection service until you reopen neXt, delaying calls and messages. This can use more battery.",
                 () -> power.isIgnoringBatteryOptimizations(activity.getPackageName()),
                 () -> open(packageSettings(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS))));
         }

@@ -4,6 +4,8 @@
 
 - Include the Relay Chat reconnect and Nomad parser repairs from the unpublished 0.1.33 candidate.
 - Verify the Alpine Linux package using a checksum-pinned official root filesystem, retaining the actual package install gate while avoiding a separate Docker Hub image download.
+- Explain the existing Android background battery permission and verify process recovery with that permission granted on the disposable test emulator, restoring its original policy afterward.
+- Keep Android 11 and Android 16 smoke runs independent so one cannot cancel the other.
 - Keep matching Android, Windows, macOS and Linux versions, the existing Android signing key and the signed updater identity.
 
 ## 0.1.33 (unpublished candidate)

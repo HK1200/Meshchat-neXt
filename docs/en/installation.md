@@ -10,6 +10,26 @@ These Windows executables are **unsigned: they have no Authenticode signature**.
 
 Back up your profile before upgrading and close the running application. The installer supports in-place upgrades; upgrade, backup/restore and profile preservation on uninstall were verified with synthetic profiles. Keep your backups separate from the application files. Windows ARM64 packages are not provided by this release.
 
+## Android: background calls and messages
+
+Open **Settings → Permission checkup** and review the explanation for each feature.
+Allow message notifications and lock-screen notifications. For incoming calls,
+also review microphone access and Android's full-screen call alert setting.
+
+Enable **Background battery access** if you need neXt to recover its connections
+while it is out of view. Android can otherwise stop the connection service after
+restarting the app's process, delaying calls and messages until you reopen neXt.
+This was reproduced on Android 11; the same app and identity recovered with the
+background access enabled. It can increase battery use, and the choice remains
+yours. Reopen neXt after changing it, then test an incoming message and call with
+the screen locked. Android's [power-management guide](https://developer.android.com/training/monitoring-device-state/doze-standby)
+explains these system restrictions.
+
+If messages stop arriving, reopen neXt and check **Permission checkup**, each
+interface's connection state, and your phone's app battery settings before
+removing a pairing, account or identity. A deliberate Force stop requires you to
+open the app again; the connection service does not bypass it.
+
 ## Requirements
 
 | Component | Version                                            |

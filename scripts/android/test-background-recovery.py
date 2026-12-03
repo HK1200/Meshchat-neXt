@@ -17,7 +17,47 @@ import ssl
 import subprocess
 import time
 import urllib.request
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
+
+
+def battery_exempt(adb, package):
+    """Read the selected package's actual system/user battery allowlist entry."""
+    rows = adb("shell", "dumpsys", "deviceidle", "whitelist").decode().splitlines()
+    return any(
+        len(parts := row.split(",")) == 3 and parts[1] == package for row in rows
+    )
+
+
+@contextmanager
+def background_battery_access(adb, package, report, grant=False):
+    """Model the existing checkup permission only on the guarded test emulator."""
+    before = battery_exempt(adb, package)
+    report["background_battery_access_before"] = before
+    report["background_battery_access_granted_for_test"] = False
+    changed = grant and not before
+    try:
+        if changed:
+            adb("shell", "dumpsys", "deviceidle", "whitelist", "+" + package)
+            if not battery_exempt(adb, package):
+                raise RuntimeError("The test background battery access was not granted")
+            report["background_battery_access_granted_for_test"] = True
+        yield
+    finally:
+        if changed:
+            try:
+                adb("shell", "dumpsys", "deviceidle", "whitelist", "-" + package)
+                if battery_exempt(adb, package):
+                    raise RuntimeError(
+                        "The original background battery policy was not restored"
+                    )
+                report["original_background_battery_policy_restored"] = True
+            except Exception as error:
+                report["ok"] = False
+                report["battery_policy_cleanup_error"] = type(error).__name__
+                raise
+        else:
+            report["original_background_battery_policy_restored"] = True
 
 
 def main():
@@ -32,6 +72,11 @@ def main():
         "--expect-unavailable",
         action="store_true",
         help="Record the pre-fix negative control",
+    )
+    parser.add_argument(
+        "--grant-background-battery-access",
+        action="store_true",
+        help="Model acceptance of Permission checkup's existing Background battery access on this disposable emulator, then restore its original policy",
     )
     args = parser.parse_args()
     if not re.fullmatch(r"emulator-[0-9]+", args.serial):
@@ -71,6 +116,7 @@ def main():
         return result.stdout
 
     opener = None
+    battery_scope = ExitStack()
 
     def status():
         try:
@@ -95,6 +141,11 @@ def main():
             raise RuntimeError(
                 "Use a disposable userdebug emulator with adb root support"
             )
+        battery_scope.enter_context(
+            background_battery_access(
+                adb, args.package, report, args.grant_background_battery_access
+            )
+        )
         adb("forward", f"tcp:{args.host_port}", "tcp:8012")
         identity_path = None
         for base in [
@@ -199,11 +250,6 @@ def main():
             raise RuntimeError("Backend recovery did not match the expected result")
         report["ok"] = True
         save()
-        print(
-            json.dumps(
-                {key: value for key, value in report.items() if key != "observations"}
-            )
-        )
     except BaseException as error:
         report["error"] = type(error).__name__ + ": " + str(error)[:400]
         save()
@@ -215,7 +261,7 @@ def main():
             "services": ("shell", "dumpsys", "activity", "services", args.package),
             "activities": ("shell", "dumpsys", "activity", "activities"),
             "window": ("shell", "dumpsys", "window"),
-            "logcat": ("logcat", "-d", "-t", "1500", "-v", "time"),
+            "logcat": ("logcat", "-d", "-t", "10000", "-v", "time"),
         }
         for name, command in commands.items():
             try:
@@ -229,7 +275,16 @@ def main():
         save()
         raise
     finally:
-        adb("forward", "--remove", f"tcp:{args.host_port}", check=False)
+        try:
+            battery_scope.close()
+        finally:
+            adb("forward", "--remove", f"tcp:{args.host_port}", check=False)
+            save()
+    print(
+        json.dumps(
+            {key: value for key, value in report.items() if key != "observations"}
+        )
+    )
 
 
 if __name__ == "__main__":
