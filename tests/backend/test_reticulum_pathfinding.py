@@ -12,6 +12,20 @@ from meshchatnext.src.backend.reticulum_pathfinding import OutboundPathOutcome
 DEST = bytes(16)
 
 
+class _PathClock:
+    """Advance only the pathfinding module's clock when its fake sleep runs."""
+
+    now = 0.0
+
+    def time(self):
+        return self.now
+
+    monotonic = time
+
+    async def sleep(self, seconds):
+        self.now += seconds
+
+
 def _put_path_entry(dest, entry, cleanup: list) -> None:
     with RNS.Transport.path_table_lock:
         RNS.Transport.path_table[dest] = entry
@@ -322,6 +336,7 @@ def test_prepare_fresh_requests_when_no_path_but_rediscover():
 @pytest.mark.asyncio
 async def test_await_outbound_lxmf_returns_false_after_waits_exhausted():
     nudge = MagicMock()
+    clock = _PathClock()
     with (
         patch(
             "meshchatnext.src.backend.reticulum_pathfinding.prepare_fresh_path_request",
@@ -335,19 +350,13 @@ async def test_await_outbound_lxmf_returns_false_after_waits_exhausted():
             nudge,
         ),
         patch.object(RNS.Transport, "has_path", return_value=False),
-        patch(
-            "meshchatnext.src.backend.reticulum_pathfinding.asyncio.sleep",
-            new_callable=AsyncMock,
-        ),
-        patch(
-            "meshchatnext.src.backend.reticulum_pathfinding.time.time",
-            side_effect=[0.0, 0.0, 0.0, 0.0, 100.0],
-        ),
+        patch.object(rp.asyncio, "sleep", new=AsyncMock(side_effect=clock.sleep)),
+        patch.object(rp, "time", clock),
     ):
         out = await rp.await_transport_path_for_outbound_lxmf(MagicMock(), DEST)
     assert out.path_available is False
     assert out.used_nudge is True
-    nudge.assert_called_once()
+    nudge.assert_called_once_with(DEST)
 
 
 @pytest.mark.asyncio
@@ -365,19 +374,14 @@ async def test_wait_for_path_returns_true_immediately():
 
 @pytest.mark.asyncio
 async def test_wait_for_path_times_out():
+    clock = _PathClock()
     with (
         patch(
             "meshchatnext.src.backend.reticulum_pathfinding.prepare_fresh_path_request",
         ),
         patch.object(RNS.Transport, "has_path", return_value=False),
-        patch(
-            "meshchatnext.src.backend.reticulum_pathfinding.asyncio.sleep",
-            new_callable=AsyncMock,
-        ),
-        patch(
-            "meshchatnext.src.backend.reticulum_pathfinding.time.monotonic",
-            side_effect=[0.0, 0.0, 0.02],
-        ),
+        patch.object(rp.asyncio, "sleep", new=AsyncMock(side_effect=clock.sleep)),
+        patch.object(rp, "time", clock),
     ):
         ok = await rp.wait_for_path(MagicMock(), DEST, 0.01, 0.01)
     assert ok is False
