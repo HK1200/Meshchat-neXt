@@ -1192,7 +1192,7 @@ dir-compare 4.2.0
 dmg-builder 26.15.3
   License: MIT
   Author: Vladimir Krivosheev
-dompurify 3.4.17
+dompurify 3.5.0
   License: (MPL-2.0 OR Apache-2.0)
   Author: Dr.-Ing. Mario Heiderich, Cure53
 dot-prop 9.0.0
