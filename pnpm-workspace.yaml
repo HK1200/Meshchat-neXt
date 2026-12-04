@@ -31,7 +31,7 @@ overrides:
     braces: ">=3.0.3"
     brace-expansion: ">=5.0.12"
     browserslist: ">=4.16.5"
-    cross-spawn: ">=7.1.0"
+    cross-spawn: "7.1.1"
     debug: ">=4.3.1"
     "@babel/core": ">=7.29.6 <8"
     "@babel/traverse": ">=7.29.6 <8"
@@ -97,8 +97,8 @@ overrides:
 minimumReleaseAgeExclude:
     # Exact tar security repair; its node-gyp adapter is pinned below.
     - tar@8.0.5
-    # Exact Windows command-injection fix for GHSA-ghv9-86vm-4v8m.
-    - cross-spawn@7.1.0
+    # Exact Windows command-injection fixes, including GHSA-w3gc-668g-rf8f.
+    - cross-spawn@7.1.1
     # Exact patched releases for GHSA-83rm-6c8r-g728; keep the general age policy.
     - vue-i18n@11.4.14
     - "@intlify/core-base@11.4.14"
