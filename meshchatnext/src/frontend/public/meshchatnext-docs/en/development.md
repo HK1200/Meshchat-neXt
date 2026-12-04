@@ -133,8 +133,8 @@ Before a Testing or Beta cut, edit release/channel_prompt.json (focus_areas, not
 4. Review the Stable **draft** GitHub release (assets, SLSA, cosign), then publish. Immutable releases cannot gain assets after publish.
 5. Rollback: publish a new Stable from a known-good prior SHA. Do not rewrite a published release.
 6. Users see the channel badge in the sidebar and About. Testing/Beta also get a one-time prompt.
-7. Flatpak: the tag's `flatpak-ostree` job publishes to `https://cdn.quad4.io/flatpak/` on branch `testing`, `beta`, or `stable`. Keep that OSTree tree under `flatpak/` only. After the first good CDN publish, disable GitHub Pages if it still hosts the old Flatpak tree.
-8. Bunny pull zone (`cdn.quad4.io`, zone id `6505458`): edge rules keep Flatpak discovery files at 60s TTL (`summary*`, `refs/*`, `summaries/*`, `*.flatpakref`, `*.flatpakrepo`, landing page) and object/delta files at 1-year immutable. Release upload still purges discovery URLs when `BUNNY_API_KEY` and `BUNNY_PULL_ZONE_ID` are set, then verifies the live index. Without those secrets, purge is skipped and the 60s edge TTL is the safety net.
+7. This repository distributes Flatpak bundles with each qualified GitHub release. Its optional `flatpak-ostree` publisher runs only when the repository has its own Bunny credentials and `FLATPAK_CDN_BASE_URL` configured; a skipped publisher does not establish a current Flatpak remote. Do not point HK1200 users at the upstream Quad4 CDN as an HK1200 update source.
+8. If a project-owned CDN is configured later, keep its OSTree tree under `flatpak/` and use short cache lifetimes for discovery files, with immutable object files. The uploader can purge discovery URLs with the matching Bunny API key and pull-zone ID. Never reuse an unrelated project's storage zone or assume an upload succeeded because a package built.
 
 ### Qualify final packages before publishing
 

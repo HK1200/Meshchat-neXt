@@ -2,11 +2,11 @@
 
 Meshchat neXt can be installed in several ways. All release artifacts that ship the web UI include pre-built frontend assets. You do not need Node.js on the machine that only runs the Python wheel or Docker image.
 
-## Windows 11 x64 — 0.1.5
+## Windows 11 x64
 
-Download the [portable application](https://github.com/HK1200/Meshchat-neXt/releases/download/v0.1.5/MeshchatNext-v0.1.5-win-portable.exe) or [x64 installer](https://github.com/HK1200/Meshchat-neXt/releases/download/v0.1.5/MeshchatNext-v0.1.5-win-x64-installer.exe) from the [0.1.5 release](https://github.com/HK1200/Meshchat-neXt/releases/tag/v0.1.5). Both include the desktop UI and frozen backend; Python and Node.js are not needed to run them. The installer publisher is HK1200.
+Open the [current HK1200 release](https://github.com/HK1200/Meshchat-neXt/releases/latest) and choose its `win-x64-installer.exe` or `win-portable.exe`. Both include the desktop UI and frozen backend; Python and Node.js are not needed to run them. Use the version and checksums on that same release page.
 
-These Windows executables are **unsigned: they have no Authenticode signature**. The signed update feed and [Windows SHA-256 checksums](https://github.com/HK1200/Meshchat-neXt/releases/download/v0.1.5/WINDOWS-0.1.5-SHA256SUMS.txt) verify the exact release bytes; they do not establish Windows publisher trust. Do not disable Windows protection or install a self-signed trust certificate. If system policy blocks execution, leave that protection enabled.
+These Windows executables are **unsigned: they have no Authenticode signature**. The signed update feed and the release’s `SHA256SUMS.txt` verify the exact release bytes; they do not establish Windows publisher trust. Do not disable Windows protection or install a self-signed trust certificate. If system policy blocks execution, leave that protection enabled.
 
 Back up your profile before upgrading and close the running application. The installer supports in-place upgrades; upgrade, backup/restore and profile preservation on uninstall were verified with synthetic profiles. Keep your backups separate from the application files. Windows ARM64 packages are not provided by this release.
 
@@ -36,7 +36,7 @@ open the app again; the connection service does not bypass it.
 | --------- | -------------------------------------------------- |
 | Python    | 3.11 or newer (pyproject.toml)                     |
 | Node.js   | 24 or newer (development and frontend builds only) |
-| pnpm      | 11.1.2 (development)                               |
+| pnpm      | 12.7.0 (development)                               |
 | UV        | Used by Taskfile and CI                            |
 
 **Browsers for the web UI:** Safari 16.4+, Chrome 111+, Firefox 128+.
@@ -50,14 +50,14 @@ open the app again; the connection service does not bypass it.
 | Release wheel        | Yes               | Same as PyPI from a GitHub artifact      |
 | Python zipapp (.pyz) | Yes               | Single-file download for a known Python  |
 | Linux AppImage       | Yes               | Portable desktop on x64 or arm64         |
-| Flatpak              | Yes               | Desktop from cdn.quad4.io                |
+| Flatpak              | Yes               | Downloaded HK1200 GitHub release bundle  |
 | Debian .deb          | Yes               | Debian and Ubuntu systems                |
 | RPM package          | Yes               | Fedora, RHEL, openSUSE style systems     |
 | Electron desktop     | Yes               | Integrated desktop with bundled backend  |
 | Android APK          | Yes               | Phones, tablets, Meta Quest sideload     |
 | From source          | Built locally     | Development and custom builds            |
 
-Release images are published to Docker Hub (quad4io/meshchatnext) and GHCR (ghcr.io/quad4-software/meshchatnext). Tag suffixes: none for the standard Alpine image, -hardened for Chainguard/Wolfi, -extra for Alpine plus i2pd and yggdrasil (VARIANT=extra on the same Dockerfile). The extra image starts i2pd with SAM on 127.0.0.1:7656 for Reticulum I2PInterface and publishes the web UI over I2P (HTTP tunnel to port 8000, keys in /config/i2pd/meshchatnext-site.dat). Set MESHCHAT_NO_HTTPS=1 so the tunnel can reach the UI. Set I2P_DISABLE=1 to skip i2pd, or I2P_SITE=0 for SAM only. The .b32.i2p address is in /config/i2pd/i2pd.log and on the i2pd console at 127.0.0.1:7070.
+The container examples below use the upstream Quad4 images on Docker Hub (quad4io/meshchatnext) and GHCR (ghcr.io/quad4-software/meshchatnext). Those image tags do not select an HK1200 GitHub release. For the version published by this repository, use its release packages or build the local Dockerfile from the matching source tag. Tag suffixes: none for the standard Alpine image, -hardened for Chainguard/Wolfi, -extra for Alpine plus i2pd and yggdrasil (VARIANT=extra on the same Dockerfile). The extra image starts i2pd with SAM on 127.0.0.1:7656 for Reticulum I2PInterface and publishes the web UI over I2P (HTTP tunnel to port 8000, keys in /config/i2pd/meshchatnext-site.dat). Set MESHCHAT_NO_HTTPS=1 so the tunnel can reach the UI. Set I2P_DISABLE=1 to skip i2pd, or I2P_SITE=0 for SAM only. The .b32.i2p address is in /config/i2pd/i2pd.log and on the i2pd console at 127.0.0.1:7070.
 
 ## Docker
 
@@ -201,7 +201,7 @@ Traefik needs no header configuration for this: it forwards Host and the X-Forwa
 
 ## Python package (PyPI or release wheel)
 
-Published on PyPI as [meshchat-next](https://pypi.org/project/meshchat-next/). Wheels include the built web assets. No Node.js on the runtime host.
+The PyPI package name is [meshchat-next](https://pypi.org/project/meshchat-next/). Its index version is independent of the HK1200 release page. To install the exact HK1200 release, download its versioned wheel and use the local-wheel command below. Wheels include the built web assets; the runtime host does not need Node.js.
 
 ```bash
 pip install meshchat-next
@@ -241,11 +241,11 @@ First run extracts the dependency cache to ~/.shiv. The PYZ is architecture and 
 HTTPS:
 
 ```bash
-# Use the reviewed local Meshchat neXt checkout; no public remote is configured yet.
-cd meshchat-next
+git clone https://github.com/HK1200/Meshchat-neXt.git
+cd Meshchat-neXt
 ```
 
-Over Reticulum with rngit (git-remote-rns):
+The optional upstream Reticulum source mirror can be cloned with rngit (git-remote-rns). It is a separate source, so use the HTTPS checkout above for HK1200 fixes:
 
 ```bash
 git clone rns://06a54b505bb67b25ef3f8097e8001edc/public/Meshchat neXt
@@ -293,13 +293,18 @@ Download the .rpm only when the release includes one. CI uploads RPM when the pa
 
 **Flatpak**
 
+Download the `.flatpak` bundle from the [current HK1200 release](https://github.com/HK1200/Meshchat-neXt/releases/latest). Use the exact filename you downloaded in place of `YOUR-DOWNLOADED-FILE.flatpak`:
+
 ```bash
-flatpak install --from https://cdn.quad4.io/flatpak/meshchatnext-stable.flatpakref
+flatpak install --user ./YOUR-DOWNLOADED-FILE.flatpak
 flatpak run com.meshchatnext.app
-flatpak update
 ```
 
-Swap in `meshchatnext-beta.flatpakref` or `meshchatnext-testing.flatpakref` for those channels. Beta and testing refs exist only after a `beta-*` or `nightly-*`/`testing-*` tag has published a build. Until then the install fails with "No such ref" and stable is the only channel. The app ID is `com.meshchatnext.app`. If a leftover GitHub Pages remote is still named `meshchatnext`, run `flatpak remote-delete meshchatnext` first.
+The bundle may need to download its runtime dependencies; it is not a complete offline dependency pack. See [Flatpak’s bundle guide](https://docs.flatpak.org/en/latest/single-file-bundles.html).
+
+Keep the same user/system installation and app ID when upgrading. Obtain the next bundle from the same HK1200 release page and review Flatpak’s install/update prompt. Keep a backup of `~/.var/app/com.meshchatnext.app/` with the app closed; do not remove its data to update.
+
+The Quad4 CDN `.flatpakref` examples refer to the upstream repository. They do not track HK1200 releases. `flatpak update` checks configured remotes; it does not fetch a newer HK1200 GitHub bundle on its own.
 
 ## Linux desktop emoji fonts
 
