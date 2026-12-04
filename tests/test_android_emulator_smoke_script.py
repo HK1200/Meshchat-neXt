@@ -39,7 +39,7 @@ def test_workflow_references_smoke_script():
     workflow = (
         _REPO / ".github" / "workflows" / "android-emulator-smoke.yml"
     ).read_text(encoding="utf-8")
-    assert "scripts/ci/android-emulator-smoke.sh" in workflow
+    assert "scripts/ci/android-startup-navigation-tests.sh" in workflow
     assert "reactivecircus/android-emulator-runner@" in workflow
     assert "MESHCHATNEXT_ABIS" in workflow
     assert "x86_64" in workflow
@@ -52,7 +52,9 @@ def test_workflow_references_smoke_script():
         if step.get("name") == "Run emulator smoke"
     )
     smoke_script = smoke_step["with"]["script"]
-    assert "bash scripts/ci/android-emulator-smoke.sh" in smoke_script
+    assert "bash scripts/ci/android-startup-navigation-tests.sh" in smoke_script
+    startup_script = _REPO / "scripts/ci/android-startup-navigation-tests.sh"
+    subprocess.run(["bash", "-n", str(startup_script)], check=True)  # nosec: BAN-B607
     assert "scripts/android/test-background-recovery.py" in smoke_script
     assert "set -euo pipefail" not in smoke_script
     subprocess.run(["bash", "-n"], input=smoke_script, text=True, check=True)

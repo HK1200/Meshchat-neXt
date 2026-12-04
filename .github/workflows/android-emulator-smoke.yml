@@ -301,13 +301,8 @@ jobs:
                   emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
                   disable-animations: true
                   script: |
-                      MESHCHATNEXT_SMOKE_TIMEOUT_SEC=180 bash scripts/ci/android-emulator-smoke.sh "$(ls -1 android/app/build/outputs/apk/debug/*.apk | head -n 1)"
-                      # A late failed retry must not blank the real rendered interface.
-                      adb install -r -t --no-incremental android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-                      timeout 240 adb shell am instrument -w -r -e class com.meshchatnext.StartupNavigationTest com.haadkoe.meshchatnext.test/androidx.test.runner.AndroidJUnitRunner > temp-tests/android-startup-navigation.txt
-                      cat temp-tests/android-startup-navigation.txt
-                      grep -q 'OK (3 tests)' temp-tests/android-startup-navigation.txt
-                      ! grep -q 'FAILURES!!!' temp-tests/android-startup-navigation.txt
+                      # Isolate document fixtures and restore normal launch after instrumentation.
+                      bash scripts/ci/android-startup-navigation-tests.sh "$(ls -1 android/app/build/outputs/apk/debug/*.apk | head -n 1)" android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
                       # Match the existing Permission checkup's background-battery grant.
                       # The fixture records and restores only this emulator app's policy.
                       python3 scripts/android/test-background-recovery.py --serial "$(adb get-serialno)" --grant-background-battery-access --report temp-tests/android-background-recovery/proof.json
@@ -321,6 +316,6 @@ jobs:
                   path: |
                       temp-tests/android-background-recovery/
                       temp-tests/android-native-layout-smoke.json
-                      temp-tests/android-startup-navigation.txt
+                      temp-tests/android-startup-navigation/
                   if-no-files-found: warn
                   retention-days: 7
