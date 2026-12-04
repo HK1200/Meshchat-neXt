@@ -1,6 +1,9 @@
 # Meshchat neXt changelog
 
-## 0.1.36
+## 0.1.37
+
+- Keep an already rendered Android interface intact when a delayed startup retry reports a connection error. Verify the real WebView regression on the emulator.
+- Serve frontend and documentation files without the failing SSL sendfile fallback, preserving range requests, compressed files, caching and path restrictions.
 
 - Upgrade and pin DOMPurify to 3.4.18, including transitive resolutions, for GHSA-qm7q-q8h9-jg8q. Existing renderers do not enable the affected SAFE_FOR_TEMPLATES option.
 
