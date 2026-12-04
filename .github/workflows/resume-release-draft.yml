@@ -51,13 +51,52 @@ jobs:
               with:
                   ref: ${{ inputs.tag }}
                   persist-credentials: false
-            - name: Download completed release packages
+            # Match the original release layout. The broader run pattern also
+            # selected test output and unsigned/aligned Android intermediates.
+            # Merge the platform-neutral Linux auxiliaries in the same order
+            # as build-release.yml so their public names remain canonical.
+            - name: Download signed Android APKs
               uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
               with:
                   github-token: ${{ github.token }}
                   run-id: ${{ inputs.run_id }}
-                  pattern: meshchatnext-*-${{ inputs.tag }}-${{ inputs.run_id }}
+                  name: meshchatnext-android-apks-${{ inputs.tag }}-${{ inputs.run_id }}
+                  path: release-payloads/android
+            - name: Download Linux x64 packages
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              with:
+                  github-token: ${{ github.token }}
+                  run-id: ${{ inputs.run_id }}
+                  name: meshchatnext-linux-release-x64-${{ inputs.tag }}-${{ inputs.run_id }}
                   path: release-payloads
+            - name: Download Linux arm64 packages
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              with:
+                  github-token: ${{ github.token }}
+                  run-id: ${{ inputs.run_id }}
+                  name: meshchatnext-linux-release-arm64-${{ inputs.tag }}-${{ inputs.run_id }}
+                  path: release-payloads
+            - name: Download Windows packages
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              with:
+                  github-token: ${{ github.token }}
+                  run-id: ${{ inputs.run_id }}
+                  name: meshchatnext-windows-${{ inputs.tag }}-${{ inputs.run_id }}
+                  path: release-payloads/win
+            - name: Download macOS packages
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              with:
+                  github-token: ${{ github.token }}
+                  run-id: ${{ inputs.run_id }}
+                  pattern: meshchatnext-macos*-${{ inputs.tag }}-${{ inputs.run_id }}
+                  path: release-payloads/mac
+            - name: Download Flatpak package
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              with:
+                  github-token: ${{ github.token }}
+                  run-id: ${{ inputs.run_id }}
+                  name: meshchatnext-linux-flatpak-${{ inputs.tag }}-${{ inputs.run_id }}
+                  path: release-payloads/flatpak
             - name: Download the release provenance
               uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
               with:
