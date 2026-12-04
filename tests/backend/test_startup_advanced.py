@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: 0BSD
 
 import base64
+import os
 import secrets
 import shutil
 import tempfile
@@ -123,6 +124,12 @@ def test_run_https_logic(mock_rns, temp_dir):
             reticulum_config_dir=temp_dir,
         )
 
+        # Use an empty public tree so this checks the real static registration
+        # even when the frontend has not been generated on a clean test runner.
+        public_dir = os.path.join(temp_dir, "public")
+        os.makedirs(public_dir, exist_ok=True)
+        app.get_public_path = lambda *parts: os.path.join(public_dir, *parts)
+
         # Test HTTPS enabled
         app.run(host="127.0.0.1", port=8000, launch_browser=False, enable_https=True)
         mock_gen_cert.assert_called()
@@ -131,6 +138,14 @@ def test_run_https_logic(mock_rns, temp_dir):
         _args, kwargs = mock_run_app.call_args
         assert "ssl_context" in kwargs
         assert kwargs["ssl_context"] is not None
+        from meshchatnext.src.backend.http.safe_file_response import SafeStaticResource
+
+        assert isinstance(_args[0].router["static"], SafeStaticResource)
+        from aiohttp import web
+
+        expected = web.StaticResource("", public_dir).url_for(filename="asset.bin")
+        assert _args[0].router["static"].url_for(filename="asset.bin") == expected
+        assert _args[0].router["static"].canonical == ""
 
         # Test HTTPS disabled
         mock_run_app.reset_mock()

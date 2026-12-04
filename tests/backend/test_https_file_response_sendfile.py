@@ -4,8 +4,11 @@
 
 import os
 import ssl
+import subprocess
+import sys
 import tempfile
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import aiohttp
 import pytest
@@ -159,3 +162,102 @@ async def test_safe_file_response_ignores_sendfile_crashes(
             assert body == payload
     finally:
         await runner.cleanup()
+
+
+@pytest.mark.parametrize("prefix", ["", "/assets"])
+def test_https_static_assets_skip_the_broken_sendfile_path(temp_storage, prefix):
+    """Real aiohttp static routes must also bypass the unsafe transfer path.
+
+    Exercise the same static resource used by the real application. Isolate
+    this process so another test cannot disable aiohttp sendfile globally.
+    Keep normal Range, HEAD and cache validation behavior intact.
+    """
+    root = Path(__file__).resolve().parents[2]
+    _make_self_signed_cert_and_key(
+        os.path.join(temp_storage, "cert.pem"),
+        os.path.join(temp_storage, "key.pem"),
+    )
+    script = r"""
+import sys
+sys.path.insert(0, sys.argv[1])
+import asyncio
+import gzip
+import ssl
+from pathlib import Path
+from aiohttp import web, ClientSession, TCPConnector
+from meshchatnext.src.backend.http.safe_file_response import SafeStaticResource
+
+async def forbidden_sendfile(*args, **kwargs):
+    raise AssertionError("Static route reached the unsafe CPython sendfile path")
+
+async def check():
+    directory = Path(sys.argv[2])
+    payload = bytes(range(256)) * 4096
+    public = directory / "public"
+    public.mkdir()
+    (public / "asset.bin").write_bytes(payload)
+    (public / "asset.bin.gz").write_bytes(gzip.compress(payload))
+    (directory / "outside.txt").write_text("private fixture")
+    (public / "escape.txt").symlink_to(directory / "outside.txt")
+    app = web.Application()
+    app.router.register_resource(SafeStaticResource(sys.argv[3], public, name="static"))
+    runner = web.AppRunner(app)
+    await runner.setup()
+    server_ssl = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server_ssl.load_cert_chain(directory / "cert.pem", directory / "key.pem")
+    site = web.TCPSite(runner, "127.0.0.1", 0, ssl_context=server_ssl)
+    await site.start()
+    asyncio.get_running_loop().sendfile = forbidden_sendfile
+    try:
+        port = site._server.sockets[0].getsockname()[1]
+        url = f"https://127.0.0.1:{port}{sys.argv[3]}/asset.bin"
+        client_ssl = ssl.create_default_context(cafile=str(directory / "cert.pem"))
+        client_ssl.check_hostname = False  # Isolated localhost fixture certificate.
+        async with ClientSession(connector=TCPConnector(ssl=client_ssl)) as client:
+            async with client.get(url, headers={"Accept-Encoding": "identity"}) as response:
+                assert response.status == 200
+                assert await response.read() == payload
+                tag = response.headers["ETag"]
+            async with client.get(url, headers={"Range": "bytes=100-999", "Accept-Encoding": "identity"}) as response:
+                assert response.status == 206
+                assert response.headers["Content-Range"] == f"bytes 100-999/{len(payload)}"
+                assert await response.read() == payload[100:1000]
+            async with client.head(url, headers={"Accept-Encoding": "identity"}) as response:
+                assert response.status == 200
+                assert int(response.headers["Content-Length"]) == len(payload)
+                assert await response.read() == b""
+            async with client.get(url, headers={"If-None-Match": tag, "Accept-Encoding": "identity"}) as response:
+                assert response.status == 304
+                assert await response.read() == b""
+            async with client.get(url, headers={"Accept-Encoding": "gzip"}) as response:
+                assert response.status == 200
+                assert response.headers["Content-Encoding"] == "gzip"
+                assert await response.read() == payload
+            for target, status in [("escape.txt", 404), ("%2e%2e/outside.txt", 404), ("", 403)]:
+                async with client.get(url.removesuffix("asset.bin") + target) as response:
+                    assert response.status == status
+    finally:
+        await runner.cleanup()
+
+asyncio.run(check())
+"""
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            script,
+            str(root),
+            temp_storage,
+            prefix,
+        ],
+        env={
+            key: value
+            for key, value in os.environ.items()
+            if key != "AIOHTTP_NOSENDFILE"
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr[-4000:]

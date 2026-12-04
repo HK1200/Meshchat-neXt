@@ -6232,8 +6232,13 @@ class ReticulumMeshChat:
 
         app.router.add_get("/robots.txt", robots_txt_handler)
 
-        # serve anything else from public folder
-        # we use add_static here as it's more robust for serving directories
+        # Preserve aiohttp's directory routing while avoiding the unsafe SSL
+        # sendfile fallback for frontend bundles and documentation assets.
+        from meshchatnext.src.backend.http.safe_file_response import (
+            SafeStaticResource,
+            file_response,
+        )
+
         public_dir = self.get_public_path()
 
         # Serve Reticulum docs from user-uploaded storage with a fallback to the
@@ -6258,7 +6263,7 @@ class ReticulumMeshChat:
                     {"error": "Documentation not found"},
                     status=404,
                 )
-            return web.FileResponse(resolved)
+            return file_response(resolved)
 
         app.router.add_get("/reticulum-docs/{filename:.*}", reticulum_docs_handler)
 
@@ -6282,14 +6287,16 @@ class ReticulumMeshChat:
                 )
             except PathJailError:
                 return web.json_response({"error": "Not found"}, status=404)
-            return web.FileResponse(resolved)
+            return file_response(resolved)
 
         app.router.add_get(
             "/meshchatnext-docs/{filename:.*}", meshchatnext_docs_handler
         )
 
         if os.path.exists(public_dir):
-            app.router.add_static("/", public_dir, name="static")
+            app.router.register_resource(
+                SafeStaticResource("", public_dir, name="static")
+            )
         else:
             print(f"Warning: Static files directory not found at {public_dir}")
 

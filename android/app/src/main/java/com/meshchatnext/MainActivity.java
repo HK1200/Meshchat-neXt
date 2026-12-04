@@ -342,7 +342,9 @@ public class MainActivity extends AppCompatActivity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 if (!startupPageLoaded) {
-                    if (!isStartupRequest(url)) {
+                    // A canceled startup navigation can finish after its
+                    // replacement. Never commit a callback for a blank page.
+                    if (!isStartupRequest(url) || !isStartupRequest(view.getUrl())) {
                         return;
                     }
                     if (startupRequestHadLoadError) {
@@ -393,7 +395,10 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 super.onReceivedError(view, request, error);
-                if (request != null && request.isForMainFrame() && isStartupRequest(request.getUrl().toString())) {
+                // Earlier retry failures can arrive after a later load has
+                // rendered successfully. Keep that working interface intact.
+                if (!startupPageLoaded && request != null && request.isForMainFrame()
+                    && isStartupRequest(request.getUrl().toString())) {
                     startupRequestHadLoadError = true;
                     view.stopLoading();
                     view.loadUrl("about:blank");

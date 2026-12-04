@@ -38,3 +38,22 @@ class SafeFileResponse(web.FileResponse):
 
 def file_response(*args: Any, **kwargs: Any) -> web.FileResponse:
     return SafeFileResponse(*args, **kwargs)
+
+
+class SafeStaticResource(web.StaticResource):
+    """Keep aiohttp's static path checks and serve files through safe writes."""
+
+    async def _handle(self, request: web.Request) -> web.StreamResponse:
+        response = await super()._handle(request)
+        if isinstance(response, web.FileResponse):
+            # StaticResource performs containment/symlink checks before creating
+            # this unprepared response. FileResponse still owns Range, MIME,
+            # precompressed-file selection, ETag and conditional requests.
+            return SafeFileResponse(
+                response._path,
+                chunk_size=response._chunk_size,
+                status=response.status,
+                reason=response.reason,
+                headers=response.headers,
+            )
+        return response
