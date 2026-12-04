@@ -56,8 +56,8 @@ android {
         minSdk 24
         targetSdk (googlePlay ? 36 : 35)
         buildConfigField "boolean", "GOOGLE_PLAY", googlePlay.toString()
-        versionCode 44
-        versionName "0.1.39"
+        versionCode 45
+        versionName "0.1.40"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         ndk {
@@ -559,3 +559,10 @@ if (googlePlay) {
     }
     tasks.named("preBuild").configure { dependsOn(playManifest) }
 }
+
+// Refuse stale dependency versions in direct Gradle builds as well as CI.
+def verifyFrontendLicenseMetadata = tasks.register("verifyFrontendLicenseMetadata", Exec) {
+    workingDir repoRoot
+    commandLine(chaquopyBuildPython ?: "python3", "scripts/ci/check-frontend-license-metadata.py")
+}
+tasks.named("preBuild").configure { dependsOn(verifyFrontendLicenseMetadata) }

@@ -79,7 +79,7 @@ lxmfy 2.1.1
 lxst 0.5.4
   License: Other/Proprietary License
   Author: Mark Qvist
-meshchat-next 0.1.39
+meshchat-next 0.1.40
   License: 0BSD AND MIT
   Author: Quad4
 meshcore 2.3.17
@@ -166,6 +166,12 @@ Node dependencies
 @babel/code-frame 7.0.0
   License: MIT
   Author: The Babel Team
+@babel/code-frame 7.27.1
+  License: MIT
+  Author: The Babel Team
+@babel/code-frame 7.29.7
+  License: MIT
+  Author: The Babel Team
 @babel/compat-data 7.29.7
   License: MIT
   Author: The Babel Team
@@ -211,7 +217,13 @@ Node dependencies
 @babel/helper-string-parser 7.27.1
   License: MIT
   Author: The Babel Team
+@babel/helper-string-parser 7.29.7
+  License: MIT
+  Author: The Babel Team
 @babel/helper-validator-identifier 7.27.1
+  License: MIT
+  Author: The Babel Team
+@babel/helper-validator-identifier 7.29.7
   License: MIT
   Author: The Babel Team
 @babel/helper-validator-option 7.29.7
@@ -224,6 +236,12 @@ Node dependencies
   License: MIT
   Author: suchipi
 @babel/parser 7.28.0
+  License: MIT
+  Author: The Babel Team
+@babel/parser 7.29.7
+  License: MIT
+  Author: The Babel Team
+@babel/parser 7.29.8
   License: MIT
   Author: The Babel Team
 @babel/plugin-proposal-decorators 7.29.7
@@ -254,6 +272,12 @@ Node dependencies
   License: MIT
   Author: The Babel Team
 @babel/types 7.28.2
+  License: MIT
+  Author: The Babel Team
+@babel/types 7.29.7
+  License: MIT
+  Author: The Babel Team
+@babel/types 7.29.8
   License: MIT
   Author: The Babel Team
 @bcoe/v8-coverage 1.0.2
@@ -346,10 +370,13 @@ Node dependencies
 @electron-internal/extract-zip 1.0.5
   License: BSD-2-Clause
   Author: -
-@electron/asar 3.4.1
+@electron/asar 4.3.4
   License: MIT
   Author: -
 @electron/fuses 1.8.0
+  License: MIT
+  Author: Electron Community
+@electron/fuses 2.1.3
   License: MIT
   Author: Electron Community
 @electron/get 3.1.0
@@ -445,31 +472,37 @@ Node dependencies
 @humanwhocodes/retry 0.4.3
   License: Apache-2.0
   Author: Nicholas C. Zaks
-@intlify/core-base 11.4.14
+@intlify/core-base 11.4.25
   License: MIT
   Author: kazuya kawaguchi
-@intlify/devtools-types 11.4.14
+@intlify/devtools-types 11.4.25
   License: MIT
   Author: kazuya kawaguchi
-@intlify/message-compiler 11.4.14
+@intlify/message-compiler 11.4.25
   License: MIT
   Author: kazuya kawaguchi
-@intlify/shared 11.4.14
+@intlify/shared 11.4.25
   License: MIT
   Author: kazuya kawaguchi
-@isaacs/fs-minipass 4.0.1
-  License: ISC
-  Author: Isaac Z. Schlueter
 @isaacs/nonrecursive-glob-match 1.1.0
   License: BlueOak-1.0.0
   Author: -
+@jridgewell/gen-mapping 0.3.12
+  License: MIT
+  Author: Justin Ridgewell
+@jridgewell/gen-mapping 0.3.13
+  License: MIT
+  Author: Justin Ridgewell
 @jridgewell/gen-mapping 0.3.5
   License: MIT
   Author: Justin Ridgewell
 @jridgewell/remapping 2.3.5
   License: MIT
   Author: Justin Ridgewell
-@jridgewell/resolve-uri 3.0.3
+@jridgewell/resolve-uri 3.1.0
+  License: MIT
+  Author: Justin Ridgewell
+@jridgewell/resolve-uri 3.1.2
   License: MIT
   Author: Justin Ridgewell
 @jridgewell/set-array 1.2.1
@@ -481,7 +514,25 @@ Node dependencies
 @jridgewell/sourcemap-codec 1.4.10
   License: MIT
   Author: Justin Ridgewell
-@jridgewell/trace-mapping 0.3.9
+@jridgewell/sourcemap-codec 1.4.14
+  License: MIT
+  Author: Justin Ridgewell
+@jridgewell/sourcemap-codec 1.4.15
+  License: MIT
+  Author: Justin Ridgewell
+@jridgewell/sourcemap-codec 1.5.0
+  License: MIT
+  Author: Justin Ridgewell
+@jridgewell/sourcemap-codec 1.6.0
+  License: MIT
+  Author: Justin Ridgewell
+@jridgewell/trace-mapping 0.3.24
+  License: MIT
+  Author: Justin Ridgewell
+@jridgewell/trace-mapping 0.3.28
+  License: MIT
+  Author: Justin Ridgewell
+@jridgewell/trace-mapping 0.3.31
   License: MIT
   Author: Justin Ridgewell
 @keyv/serialize 1.1.1
@@ -508,6 +559,9 @@ Node dependencies
 @noble/hashes 1.4.0
   License: MIT
   Author: Paul Miller
+@noble/hashes 2.4.0
+  License: MIT
+  Author: Paul Miller
 @npmcli/agent 3.0.0
   License: ISC
   Author: GitHub Inc.
@@ -520,6 +574,12 @@ Node dependencies
 @opentelemetry/api 1.9.1
   License: Apache-2.0
   Author: OpenTelemetry Authors
+@opentelemetry/api-logs 0.203.0
+  License: Apache-2.0
+  Author: OpenTelemetry Authors
+@opentelemetry/api-logs 0.221.0
+  License: Apache-2.0
+  Author: OpenTelemetry Authors
 @opentelemetry/api-logs 0.57.2
   License: Apache-2.0
   Author: OpenTelemetry Authors
@@ -527,6 +587,12 @@ Node dependencies
   License: Apache-2.0
   Author: OpenTelemetry Authors
 @opentelemetry/core 2.11.0
+  License: Apache-2.0
+  Author: OpenTelemetry Authors
+@opentelemetry/instrumentation 0.203.0
+  License: Apache-2.0
+  Author: OpenTelemetry Authors
+@opentelemetry/instrumentation 0.221.0
   License: Apache-2.0
   Author: OpenTelemetry Authors
 @opentelemetry/instrumentation 0.57.2
@@ -613,6 +679,9 @@ Node dependencies
 @opentelemetry/semantic-conventions 1.28.0
   License: Apache-2.0
   Author: OpenTelemetry Authors
+@opentelemetry/semantic-conventions 1.43.0
+  License: Apache-2.0
+  Author: OpenTelemetry Authors
 @opentelemetry/sql-common 0.42.0
   License: Apache-2.0
   Author: OpenTelemetry Authors
@@ -620,6 +689,9 @@ Node dependencies
   License: MIT
   Author: Boshen and oxc contributors
 @oxc-project/types 0.147.0
+  License: MIT
+  Author: Boshen and oxc contributors
+@oxc-project/types 0.154.0
   License: MIT
   Author: Boshen and oxc contributors
 @oxc-resolver/binding-linux-x64-gnu 11.24.2
@@ -757,7 +829,13 @@ Node dependencies
 @types/node 0.0.0
   License: MIT
   Author: -
+@types/node 24.13.3
+  License: MIT
+  Author: -
 @types/pg 8.15.4
+  License: MIT
+  Author: -
+@types/pg 8.15.6
   License: MIT
   Author: -
 @types/pg-pool 2.0.7
@@ -826,16 +904,31 @@ Node dependencies
 @vue/compiler-core 3.5.42
   License: MIT
   Author: Evan You
+@vue/compiler-core 3.5.43
+  License: MIT
+  Author: Evan You
 @vue/compiler-dom 3.5.42
+  License: MIT
+  Author: Evan You
+@vue/compiler-dom 3.5.43
   License: MIT
   Author: Evan You
 @vue/compiler-sfc 3.5.42
   License: MIT
   Author: Evan You
+@vue/compiler-sfc 3.5.43
+  License: MIT
+  Author: Evan You
 @vue/compiler-ssr 3.5.42
   License: MIT
   Author: Evan You
+@vue/compiler-ssr 3.5.43
+  License: MIT
+  Author: Evan You
 @vue/devtools-api 6.6.4
+  License: MIT
+  Author: webfansplz
+@vue/devtools-api 8.2.1
   License: MIT
   Author: webfansplz
 @vue/devtools-core 8.2.1
@@ -853,16 +946,34 @@ Node dependencies
 @vue/reactivity 3.5.42
   License: MIT
   Author: Evan You
+@vue/reactivity 3.5.43
+  License: MIT
+  Author: Evan You
 @vue/runtime-core 3.5.42
+  License: MIT
+  Author: Evan You
+@vue/runtime-core 3.5.43
   License: MIT
   Author: Evan You
 @vue/runtime-dom 3.5.42
   License: MIT
   Author: Evan You
+@vue/runtime-dom 3.5.43
+  License: MIT
+  Author: Evan You
 @vue/server-renderer 3.5.42
   License: MIT
   Author: Evan You
+@vue/server-renderer 3.5.43
+  License: MIT
+  Author: Evan You
 @vue/shared 3.5.18
+  License: MIT
+  Author: Evan You
+@vue/shared 3.5.42
+  License: MIT
+  Author: Evan You
+@vue/shared 3.5.43
   License: MIT
   Author: Evan You
 @vue/test-utils 2.5.0
@@ -877,7 +988,16 @@ Node dependencies
 abbrev 4.0.0
   License: ISC
   Author: GitHub Inc.
+abbrev 5.0.0
+  License: ISC
+  Author: GitHub Inc.
 acorn 8.14.0
+  License: MIT
+  Author: -
+acorn 8.15.0
+  License: MIT
+  Author: -
+acorn 8.18.0
   License: MIT
   Author: -
 acorn-import-attributes 1.9.5
@@ -892,6 +1012,9 @@ agent-base 7.1.4
 ajv 6.14.0
   License: MIT
   Author: Evgeny Poberezkin
+ajv 8.18.0
+  License: MIT
+  Author: Evgeny Poberezkin
 alien-signals 3.2.1
   License: MIT
   Author: -
@@ -902,6 +1025,18 @@ ansi-regex 5.0.1
   License: MIT
   Author: Sindre Sorhus
 ansi-styles 3.1.0
+  License: MIT
+  Author: Sindre Sorhus
+ansi-styles 4.0.0
+  License: MIT
+  Author: Sindre Sorhus
+ansi-styles 4.1.0
+  License: MIT
+  Author: Sindre Sorhus
+ansi-styles 4.3.0
+  License: MIT
+  Author: Sindre Sorhus
+ansi-styles 6.2.1
   License: MIT
   Author: Sindre Sorhus
 ansis 4.3.1
@@ -949,7 +1084,7 @@ aws4 1.13.2
 axe-core 4.13.0
   License: MPL-2.0
   Author: -
-balanced-match 1.0.0
+balanced-match 4.0.4
   License: MIT
   Author: -
 base64-js 1.5.1
@@ -964,6 +1099,9 @@ bidi-js 1.0.3
 birpc 2.9.0
   License: MIT
   Author: Anthony Fu
+birpc 4.0.0
+  License: MIT
+  Author: Anthony Fu
 bluebird 3.7.2
   License: MIT
   Author: Petka Antonov
@@ -976,7 +1114,7 @@ boolbase 1.0.0
 boolean 3.2.0
   License: MIT
   Author: -
-brace-expansion 1.1.21
+brace-expansion 5.0.12
   License: MIT
   Author: -
 braces 3.0.3
@@ -1018,10 +1156,16 @@ call-bind 1.0.9
 call-bind-apply-helpers 1.0.1
   License: MIT
   Author: Jordan Harband
+call-bind-apply-helpers 1.0.2
+  License: MIT
+  Author: Jordan Harband
 call-bound 1.0.4
   License: MIT
   Author: Jordan Harband
 callsites 3.0.0
+  License: MIT
+  Author: Sindre Sorhus
+callsites 3.1.0
   License: MIT
   Author: Sindre Sorhus
 caniuse-lite 1.0.30001810
@@ -1033,9 +1177,12 @@ chai 6.2.2
 chalk 2.0.0
   License: MIT
   Author: -
-chownr 3.0.0
-  License: BlueOak-1.0.0
-  Author: Isaac Z. Schlueter
+chalk 4.0.0
+  License: MIT
+  Author: -
+chalk 4.1.2
+  License: MIT
+  Author: -
 chrome-launcher 1.2.1
   License: Apache-2.0
   Author: The Chromium Authors
@@ -1051,13 +1198,34 @@ chunk-data 0.1.0
 ci-info 4.3.1
   License: MIT
   Author: Thomas Watson Steen
+ci-info 4.4.0
+  License: MIT
+  Author: Thomas Watson Steen
 cjs-module-lexer 1.4.3
+  License: MIT
+  Author: Guy Bedford
+cjs-module-lexer 2.3.0
   License: MIT
   Author: Guy Bedford
 cliui 6.0.0
   License: ISC
   Author: Ben Coe
+cliui 7.0.2
+  License: ISC
+  Author: Ben Coe
+cliui 8.0.1
+  License: ISC
+  Author: Ben Coe
+cliui 9.0.1
+  License: ISC
+  Author: Ben Coe
 color-convert 1.0.0
+  License: MIT
+  Author: Heather Arthur
+color-convert 2.0.0
+  License: MIT
+  Author: Heather Arthur
+color-convert 2.0.1
   License: MIT
   Author: Heather Arthur
 color-name 1.1.4
@@ -1066,6 +1234,9 @@ color-name 1.1.4
 combined-stream 1.0.8
   License: MIT
   Author: Felix Geisendörfer
+commander 14.0.3
+  License: MIT
+  Author: TJ Holowaychuk
 commander 2.20.3
   License: MIT
   Author: TJ Holowaychuk
@@ -1078,9 +1249,6 @@ component-emitter 2.0.0
 compressorjs 1.3.0
   License: MIT
   Author: Chen Fengyuan
-concat-map 0.0.1
-  License: MIT
-  Author: James Halliday
 config-chain 1.1.13
   License: MIT
   Author: Dominic Tarr
@@ -1094,6 +1262,9 @@ conventional-changelog-conventionalcommits 10.4.0
   License: ISC
   Author: Ben Coe
 conventional-commits-parser 7.0.0
+  License: MIT
+  Author: Steve Mao
+conventional-commits-parser 7.1.2
   License: MIT
   Author: Steve Mao
 convert-source-map 2.0.0
@@ -1111,7 +1282,7 @@ cosmiconfig-typescript-loader 6.3.0
 cross-env 10.1.0
   License: MIT
   Author: Kent C. Dodds
-cross-spawn 7.0.5
+cross-spawn 7.1.1
   License: MIT
   Author: André Cruz
 csp_evaluator 1.1.8
@@ -1144,10 +1315,16 @@ dayjs 1.11.23
 debug 4.3.1
   License: MIT
   Author: Josh Junon
+debug 4.4.3
+  License: MIT
+  Author: Josh Junon
 decamelize 1.2.0
   License: MIT
   Author: Sindre Sorhus
 decimal.js 10.4.3
+  License: MIT
+  Author: Michael Mclaughlin
+decimal.js 10.6.0
   License: MIT
   Author: Michael Mclaughlin
 decompress-response 10.0.0
@@ -1168,6 +1345,9 @@ define-data-property 1.1.4
 define-lazy-prop 2.0.0
   License: MIT
   Author: Sindre Sorhus
+define-lazy-prop 3.0.0
+  License: MIT
+  Author: Sindre Sorhus
 define-properties 1.2.1
   License: MIT
   Author: Jordan Harband
@@ -1177,10 +1357,19 @@ delayed-stream 1.0.0
 detect-libc 1.0.3
   License: Apache-2.0
   Author: Lovell Fuller
+detect-libc 2.0.3
+  License: Apache-2.0
+  Author: Lovell Fuller
+detect-libc 2.1.2
+  License: Apache-2.0
+  Author: Lovell Fuller
 detect-node 2.1.0
   License: MIT
   Author: Ilya Kantor
 devtools-protocol 0.0.1638949
+  License: BSD-3-Clause
+  Author: The Chromium Authors
+devtools-protocol 0.0.1663043
   License: BSD-3-Clause
   Author: The Chromium Authors
 dijkstrajs 1.0.3
@@ -1246,6 +1435,9 @@ emoji-picker-element 1.29.1
 emoji-picker-element-data 1.8.0
   License: Apache-2.0
   Author: Nolan Lawson
+emoji-regex 10.3.0
+  License: MIT
+  Author: Mathias Bynens
 emoji-regex 8.0.0
   License: MIT
   Author: Mathias Bynens
@@ -1259,6 +1451,9 @@ enquirer 2.4.1
   License: MIT
   Author: Jon Schlinkert
 entities 7.0.1
+  License: BSD-2-Clause
+  Author: Felix Boehm
+entities 8.0.0
   License: BSD-2-Clause
   Author: Felix Boehm
 env-paths 2.2.1
@@ -1282,10 +1477,16 @@ es-abstract-get 1.0.0
 es-define-property 1.0.0
   License: MIT
   Author: Jordan Harband
+es-define-property 1.0.1
+  License: MIT
+  Author: Jordan Harband
 es-errors 1.3.0
   License: MIT
   Author: Jordan Harband
 es-module-lexer 2.0.0
+  License: MIT
+  Author: Guy Bedford
+es-module-lexer 3.0.4
   License: MIT
   Author: Guy Bedford
 es-object-atoms 1.1.2
@@ -1300,13 +1501,22 @@ es-to-primitive 1.3.4
 es-toolkit 1.46.0
   License: MIT
   Author: -
+es-toolkit 1.52.0
+  License: MIT
+  Author: -
 es6-error 4.1.1
   License: MIT
   Author: Ben Youngblood
 escalade 3.1.1
   License: MIT
   Author: Luke Edwards
+escalade 3.2.0
+  License: MIT
+  Author: Luke Edwards
 escape-string-regexp 1.0.5
+  License: MIT
+  Author: Sindre Sorhus
+escape-string-regexp 4.0.0
   License: MIT
   Author: Sindre Sorhus
 eslint 9.39.5
@@ -1327,13 +1537,28 @@ eslint-plugin-vue 10.10.0
 eslint-scope 8.2.0
   License: BSD-2-Clause
   Author: -
+eslint-scope 8.4.0
+  License: BSD-2-Clause
+  Author: -
 eslint-visitor-keys 3.4.3
+  License: Apache-2.0
+  Author: Toru Nagashima
+eslint-visitor-keys 4.2.0
+  License: Apache-2.0
+  Author: Toru Nagashima
+eslint-visitor-keys 4.2.1
   License: Apache-2.0
   Author: Toru Nagashima
 espree 10.3.0
   License: BSD-2-Clause
   Author: Nicholas C. Zakas
+espree 10.4.0
+  License: BSD-2-Clause
+  Author: Nicholas C. Zakas
 esquery 1.6.0
+  License: BSD-3-Clause
+  Author: Joel Feenstra
+esquery 1.7.0
   License: BSD-3-Clause
   Author: Joel Feenstra
 esrecurse 4.3.0
@@ -1342,14 +1567,23 @@ esrecurse 4.3.0
 estraverse 5.1.0
   License: BSD-2-Clause
   Author: -
+estraverse 5.2.0
+  License: BSD-2-Clause
+  Author: -
+estraverse 5.3.0
+  License: BSD-2-Clause
+  Author: -
 estree-walker 2.0.2
   License: MIT
   Author: Rich Harris
-esutils 2.0.3
-  License: BSD-2-Clause
-  Author: -
+estree-walker 3.0.3
+  License: MIT
+  Author: Rich Harris
 esutils 2.0.2
   License: BSD
+  Author: -
+esutils 2.0.3
+  License: BSD-2-Clause
   Author: -
 expect-type 1.3.0
   License: Apache-2.0
@@ -1393,10 +1627,16 @@ fill-range 7.1.1
 find-up 4.1.0
   License: MIT
   Author: Sindre Sorhus
+find-up 5.0.0
+  License: MIT
+  Author: Sindre Sorhus
 flat-cache 4.0.1
   License: MIT
   Author: Jared Wray
 flatted 3.4.2
+  License: ISC
+  Author: Andrea Giammarchi
+flatted 3.4.4
   License: ISC
   Author: Andrea Giammarchi
 for-each 0.3.5
@@ -1411,16 +1651,28 @@ formatly 0.7.0
 forwarded-parse 2.1.2
   License: MIT
   Author: Luigi Pinca
+fs-extra 10.1.0
+  License: MIT
+  Author: JP Richardson
+fs-extra 11.3.1
+  License: MIT
+  Author: JP Richardson
 fs-extra 7.0.1
+  License: MIT
+  Author: JP Richardson
+fs-extra 8.1.0
+  License: MIT
+  Author: JP Richardson
+fs-extra 9.1.0
   License: MIT
   Author: JP Richardson
 fs-minipass 3.0.0
   License: ISC
   Author: GitHub Inc.
-fs.realpath 1.0.0
-  License: ISC
-  Author: Isaac Z. Schlueter
 function-bind 1.1.1
+  License: MIT
+  Author: Raynos
+function-bind 1.1.2
   License: MIT
   Author: Raynos
 function.prototype.name 1.1.8
@@ -1438,10 +1690,22 @@ geotiff 3.1.0-beta.0
 get-caller-file 2.0.1
   License: ISC
   Author: Stefan Penner
+get-caller-file 2.0.5
+  License: ISC
+  Author: Stefan Penner
 get-east-asian-width 1.0.0
   License: MIT
   Author: Sindre Sorhus
+get-east-asian-width 1.6.0
+  License: MIT
+  Author: Sindre Sorhus
 get-intrinsic 1.1.3
+  License: MIT
+  Author: Jordan Harband
+get-intrinsic 1.2.4
+  License: MIT
+  Author: Jordan Harband
+get-intrinsic 1.3.0
   License: MIT
   Author: Jordan Harband
 get-proto 1.0.1
@@ -1456,10 +1720,7 @@ get-symbol-description 1.1.0
 get-tsconfig 4.14.3
   License: MIT
   Author: Hiroki Osame
-glob 7.2.3
-  License: ISC
-  Author: Isaac Z. Schlueter
-glob 14.0.2
+glob 14.0.6
   License: BlueOak-1.0.0
   Author: Isaac Z. Schlueter
 glob-parent 6.0.2
@@ -1474,16 +1735,31 @@ global-directory 5.0.0
 globals 14.0.0
   License: MIT
   Author: Sindre Sorhus
+globals 17.12.0
+  License: MIT
+  Author: Sindre Sorhus
 globalthis 1.0.4
   License: MIT
   Author: Jordan Harband
 gopd 1.0.1
   License: MIT
   Author: Jordan Harband
+gopd 1.2.0
+  License: MIT
+  Author: Jordan Harband
 got 15.1.0
   License: MIT
   Author: -
 graceful-fs 4.1.2
+  License: ISC
+  Author: -
+graceful-fs 4.1.6
+  License: ISC
+  Author: -
+graceful-fs 4.2.11
+  License: ISC
+  Author: -
+graceful-fs 4.2.4
   License: ISC
   Author: -
 has 1.0.4
@@ -1495,19 +1771,40 @@ has-bigints 1.0.2
 has-flag 2.0.0
   License: MIT
   Author: Sindre Sorhus
+has-flag 4.0.0
+  License: MIT
+  Author: Sindre Sorhus
 has-property-descriptors 1.0.2
   License: MIT
   Author: Jordan Harband
 has-proto 1.0.1
   License: MIT
   Author: Jordan Harband
+has-proto 1.2.0
+  License: MIT
+  Author: Jordan Harband
 has-symbols 1.0.3
+  License: MIT
+  Author: Jordan Harband
+has-symbols 1.1.0
   License: MIT
   Author: Jordan Harband
 has-tostringtag 1.0.0
   License: MIT
   Author: Jordan Harband
+has-tostringtag 1.0.2
+  License: MIT
+  Author: Jordan Harband
 hasown 2.0.0
+  License: MIT
+  Author: Jordan Harband
+hasown 2.0.2
+  License: MIT
+  Author: Jordan Harband
+hasown 2.0.3
+  License: MIT
+  Author: Jordan Harband
+hasown 2.0.4
   License: MIT
   Author: Jordan Harband
 hookable 5.5.3
@@ -1552,19 +1849,25 @@ immediate 3.0.6
 import-fresh 3.2.1
   License: MIT
   Author: Sindre Sorhus
+import-fresh 3.3.0
+  License: MIT
+  Author: Sindre Sorhus
 import-in-the-middle 1.15.0
+  License: Apache-2.0
+  Author: Bryan English
+import-in-the-middle 3.5.2
   License: Apache-2.0
   Author: Bryan English
 imurmurhash 0.1.4
   License: MIT
   Author: Jens Taylor
-inflight 1.0.6
-  License: ISC
-  Author: Isaac Z. Schlueter
 inherits 2.0.4
   License: ISC
   Author: -
 ini 1.3.6
+  License: ISC
+  Author: GitHub Inc.
+ini 7.0.0
   License: ISC
   Author: GitHub Inc.
 internal-slot 1.1.0
@@ -1588,10 +1891,19 @@ is-async-function 2.0.0
 is-bigint 1.0.1
   License: MIT
   Author: Jordan Harband
+is-bigint 1.1.0
+  License: MIT
+  Author: Jordan Harband
 is-blob 2.1.0
   License: MIT
   Author: Sindre Sorhus
 is-boolean-object 1.1.0
+  License: MIT
+  Author: Jordan Harband
+is-boolean-object 1.2.0
+  License: MIT
+  Author: Jordan Harband
+is-boolean-object 1.2.1
   License: MIT
   Author: Jordan Harband
 is-callable 1.2.7
@@ -1606,13 +1918,22 @@ is-data-view 1.0.2
 is-date-object 1.0.5
   License: MIT
   Author: Jordan Harband
+is-date-object 1.1.0
+  License: MIT
+  Author: Jordan Harband
 is-docker 2.2.1
+  License: MIT
+  Author: Sindre Sorhus
+is-docker 3.0.0
   License: MIT
   Author: Sindre Sorhus
 is-extglob 2.1.1
   License: MIT
   Author: Jon Schlinkert
 is-finalizationregistry 1.0.2
+  License: MIT
+  Author: Jordan Harband
+is-finalizationregistry 1.1.0
   License: MIT
   Author: Jordan Harband
 is-fullwidth-code-point 3.0.0
@@ -1633,6 +1954,9 @@ is-inside-container 1.0.0
 is-map 2.0.1
   License: MIT
   Author: Jordan Harband
+is-map 2.0.3
+  License: MIT
+  Author: Jordan Harband
 is-negative-zero 2.0.3
   License: MIT
   Author: Jordan Harband
@@ -1640,6 +1964,12 @@ is-number 7.0.0
   License: MIT
   Author: Jon Schlinkert
 is-number-object 1.0.4
+  License: MIT
+  Author: Jordan Harband
+is-number-object 1.1.0
+  License: MIT
+  Author: Jordan Harband
+is-number-object 1.1.1
   License: MIT
   Author: Jordan Harband
 is-plain-obj 4.1.0
@@ -1666,10 +1996,19 @@ is-string 1.1.1
 is-symbol 1.0.3
   License: MIT
   Author: Jordan Harband
+is-symbol 1.1.0
+  License: MIT
+  Author: Jordan Harband
+is-symbol 1.1.1
+  License: MIT
+  Author: Jordan Harband
 is-typed-array 1.1.15
   License: MIT
   Author: Jordan Harband
 is-weakmap 2.0.1
+  License: MIT
+  Author: Jordan Harband
+is-weakmap 2.0.2
   License: MIT
   Author: Jordan Harband
 is-weakref 1.1.1
@@ -1678,16 +2017,31 @@ is-weakref 1.1.1
 is-weakset 2.0.1
   License: MIT
   Author: Jordan Harband
+is-weakset 2.0.3
+  License: MIT
+  Author: Jordan Harband
 is-wsl 2.2.0
+  License: MIT
+  Author: Sindre Sorhus
+is-wsl 3.1.0
   License: MIT
   Author: Sindre Sorhus
 isarray 1.0.0
   License: MIT
   Author: Julian Gruber
+isarray 2.0.5
+  License: MIT
+  Author: Julian Gruber
 isbinaryfile 4.0.8
   License: MIT
   Author: -
+isbinaryfile 5.0.7
+  License: MIT
+  Author: -
 isexe 2.0.0
+  License: ISC
+  Author: Isaac Z. Schlueter
+isexe 3.1.1
   License: ISC
   Author: Isaac Z. Schlueter
 istanbul-lib-coverage 3.2.2
@@ -1702,6 +2056,9 @@ istanbul-reports 3.2.0
 jiti 2.6.1
   License: MIT
   Author: -
+jiti 2.7.0
+  License: MIT
+  Author: -
 jpeg-js 0.4.4
   License: BSD-3-Clause
   Author: Eugene Ware
@@ -1714,6 +2071,9 @@ js-cookie 3.0.8
 js-library-detector 6.7.0
   License: MIT
   Author: John Michel
+js-tokens 10.0.0
+  License: MIT
+  Author: Simon Lydell
 js-tokens 4.0.0
   License: MIT
   Author: Simon Lydell
@@ -1735,6 +2095,9 @@ json-parse-even-better-errors 2.3.0
 json-schema-traverse 0.4.1
   License: MIT
   Author: Evgeny Poberezkin
+json-schema-traverse 1.0.0
+  License: MIT
+  Author: Evgeny Poberezkin
 json-stable-stringify-without-jsonify 1.0.1
   License: MIT
   Author: James Halliday
@@ -1750,6 +2113,9 @@ json5 2.2.3
 jsonfile 4.0.0
   License: MIT
   Author: JP Richardson
+jsonfile 6.2.1
+  License: MIT
+  Author: JP Richardson
 jsqr 1.4.0
   License: Apache-2.0
   Author: -
@@ -1762,6 +2128,9 @@ keycharm 0.4.0
 keyv 4.5.4
   License: MIT
   Author: Jared Wray
+keyv 5.6.0
+  License: MIT
+  Author: Jared Wray
 knip 6.33.0
   License: ISC
   Author: Lars Kappert
@@ -1771,7 +2140,7 @@ kolorist 1.8.0
 lazy-val 1.0.5
   License: MIT
   Author: Vladimir Krivosheev
-legacy-javascript 0.0.3
+legacy-javascript 0.0.4
   License: Apache-2.0
   Author: Google LLC
 lerc 3.0.0
@@ -1795,13 +2164,22 @@ lighthouse-stack-packs 1.12.3
 lightningcss 1.32.0
   License: MPL-2.0
   Author: -
+lightningcss 1.33.0
+  License: MPL-2.0
+  Author: -
 lightningcss-linux-x64-gnu 1.32.0
+  License: MPL-2.0
+  Author: -
+lightningcss-linux-x64-gnu 1.33.0
   License: MPL-2.0
   Author: -
 lines-and-columns 1.1.6
   License: MIT
   Author: Brian Donovan
 locate-path 5.0.0
+  License: MIT
+  Author: Sindre Sorhus
+locate-path 6.0.0
   License: MIT
   Author: Sindre Sorhus
 lodash 4.18.0
@@ -1819,12 +2197,24 @@ lookup-closest-locale 6.2.0
 lowercase-keys 3.0.0
   License: MIT
   Author: Sindre Sorhus
-lru-cache 5.1.1
+lowercase-keys 4.0.1
+  License: MIT
+  Author: Sindre Sorhus
+lru-cache 10.2.0
   License: ISC
   Author: Isaac Z. Schlueter
 lru-cache 11.5.2
   License: BlueOak-1.0.0
   Author: Isaac Z. Schlueter
+lru-cache 5.1.1
+  License: ISC
+  Author: Isaac Z. Schlueter
+lru-cache 6.0.0
+  License: ISC
+  Author: Isaac Z. Schlueter
+magic-string 0.30.21
+  License: MIT
+  Author: Rich Harris
 magic-string 0.30.4
   License: MIT
   Author: Rich Harris
@@ -1879,16 +2269,16 @@ mimic-response 4.0.0
 mini-svg-data-uri 1.4.4
   License: MIT
   Author: Taylor “Tigt” Hunt
-minimatch 3.1.4
-  License: ISC
-  Author: Isaac Z. Schlueter
-minimatch 11.0.1
+minimatch 11.0.10
   License: BlueOak-1.0.0
   Author: Isaac Z. Schlueter
 minimist 1.2.8
   License: MIT
   Author: James Halliday
 minipass 3.0.0
+  License: ISC
+  Author: Isaac Z. Schlueter
+minipass 4.0.0
   License: ISC
   Author: Isaac Z. Schlueter
 minipass 7.1.3
@@ -1924,6 +2314,9 @@ modern-tar 0.7.7
 module-details-from-path 1.0.3
   License: MIT
   Author: Thomas Watson
+module-details-from-path 1.0.4
+  License: MIT
+  Author: Thomas Watson
 mri 1.2.0
   License: MIT
   Author: Luke Edwards
@@ -1931,6 +2324,9 @@ mrmime 2.0.0
   License: MIT
   Author: Luke Edwards
 ms 2.0.0
+  License: MIT
+  Author: -
+ms 2.1.3
   License: MIT
   Author: -
 muggle-string 0.4.1
@@ -1963,6 +2359,9 @@ node-int64 0.4.0
 node-releases 2.0.54
   License: MIT
   Author: Sergey Rubanov
+nopt 10.0.1
+  License: ISC
+  Author: GitHub Inc.
 nopt 9.0.0
   License: ISC
   Author: GitHub Inc.
@@ -1990,6 +2389,9 @@ object.assign 4.1.7
 obug 2.1.1
   License: MIT
   Author: Kevin Deng
+obug 2.1.4
+  License: MIT
+  Author: Kevin Deng
 ohash 2.0.11
   License: MIT
   Author: -
@@ -1999,9 +2401,9 @@ ol 10.10.0
 ol-mapbox-style 13.4.3
   License: BSD-2-Clause
   Author: -
-once 1.4.0
-  License: ISC
-  Author: Isaac Z. Schlueter
+open 11.0.0
+  License: MIT
+  Author: Sindre Sorhus
 open 8.4.2
   License: MIT
   Author: Sindre Sorhus
@@ -2020,7 +2422,13 @@ oxc-resolver 11.24.2
 p-limit 2.2.0
   License: MIT
   Author: Sindre Sorhus
+p-limit 3.1.0
+  License: MIT
+  Author: Sindre Sorhus
 p-locate 4.1.0
+  License: MIT
+  Author: Sindre Sorhus
+p-locate 5.0.0
   License: MIT
   Author: Sindre Sorhus
 p-map 7.0.2
@@ -2041,6 +2449,9 @@ pako 2.0.4
 parent-module 1.0.0
   License: MIT
   Author: Sindre Sorhus
+parent-module 1.0.1
+  License: MIT
+  Author: Sindre Sorhus
 parse-headers 2.0.2
   License: MIT
   Author: David Björklund
@@ -2056,10 +2467,7 @@ path-browserify 1.0.1
 path-exists 4.0.0
   License: MIT
   Author: Sindre Sorhus
-path-is-absolute 1.0.1
-  License: MIT
-  Author: Sindre Sorhus
-path-key 3.1.0
+path-key 3.1.1
   License: MIT
   Author: Sindre Sorhus
 path-parse 1.0.7
@@ -2095,6 +2503,9 @@ picocolors 1.1.1
 picomatch 4.0.4
   License: MIT
   Author: Jon Schlinkert
+picomatch 4.0.7
+  License: MIT
+  Author: Jon Schlinkert
 pinia 4.0.3
   License: MIT
   Author: Eduardo San Martin Morote
@@ -2117,6 +2528,9 @@ possible-typed-array-names 1.0.0
   License: MIT
   Author: Jordan Harband
 postcss 8.5.23
+  License: MIT
+  Author: Andrey Sitnik
+postcss 8.5.26
   License: MIT
   Author: Andrey Sitnik
 postcss-selector-parser 7.1.6
@@ -2147,6 +2561,9 @@ prettier-linter-helpers 1.0.1
   License: MIT
   Author: -
 proc-log 5.0.0
+  License: ISC
+  Author: GitHub Inc.
+proc-log 6.1.0
   License: ISC
   Author: GitHub Inc.
 process-nextick-args 2.0.1
@@ -2185,7 +2602,13 @@ qrcode 1.5.4
 quick-lru 5.1.1
   License: MIT
   Author: Sindre Sorhus
+quick-lru 6.1.2
+  License: MIT
+  Author: Sindre Sorhus
 quickselect 2.0.0
+  License: ISC
+  Author: Vladimir Agafonkin
+quickselect 3.0.0
   License: ISC
   Author: Vladimir Agafonkin
 rbush 4.0.0
@@ -2203,6 +2626,9 @@ reference-spec-reader 0.2.0
 reflect.getprototypeof 1.0.6
   License: MIT
   Author: Jordan Harband
+reflect.getprototypeof 1.0.9
+  License: MIT
+  Author: Jordan Harband
 regexp-tree 0.1.27
   License: MIT
   Author: Dmitry Soshnikov
@@ -2218,6 +2644,9 @@ require-from-string 2.0.2
 require-in-the-middle 7.5.2
   License: MIT
   Author: Thomas Watson Steen
+require-in-the-middle 8.0.1
+  License: MIT
+  Author: Thomas Watson Steen
 require-main-filename 2.0.0
   License: ISC
   Author: Ben Coe
@@ -2231,6 +2660,9 @@ resolve-alpn 1.2.1
   License: MIT
   Author: Szymon Marczak
 resolve-from 4.0.0
+  License: MIT
+  Author: Sindre Sorhus
+resolve-from 5.0.0
   License: MIT
   Author: Sindre Sorhus
 resolve-pkg-maps 1.0.0
@@ -2288,6 +2720,9 @@ saxes 6.0.0
   License: ISC
   Author: Louis-Dominique Dubeau
 semver 7.5.2
+  License: ISC
+  Author: GitHub Inc.
+semver 7.8.5
   License: ISC
   Author: GitHub Inc.
 semver-compare 1.0.0
@@ -2389,6 +2824,15 @@ stop-iteration-iterator 1.1.0
 string-width 4.2.0
   License: MIT
   Author: Sindre Sorhus
+string-width 4.2.3
+  License: MIT
+  Author: Sindre Sorhus
+string-width 7.2.0
+  License: MIT
+  Author: Sindre Sorhus
+string-width 8.2.2
+  License: MIT
+  Author: Sindre Sorhus
 string.prototype.trim 1.2.11
   License: MIT
   Author: Jordan Harband
@@ -2407,6 +2851,9 @@ strip-ansi 6.0.1
 strip-json-comments 3.1.1
   License: MIT
   Author: Sindre Sorhus
+strip-json-comments 5.0.3
+  License: MIT
+  Author: Sindre Sorhus
 stubborn-fs 2.0.0
   License: MIT
   Author: -
@@ -2417,6 +2864,12 @@ sumchecker 3.0.1
   License: Apache-2.0
   Author: Mark Lee
 supports-color 4.0.0
+  License: MIT
+  Author: Sindre Sorhus
+supports-color 7.1.0
+  License: MIT
+  Author: Sindre Sorhus
+supports-color 7.2.0
   License: MIT
   Author: Sindre Sorhus
 supports-preserve-symlinks-flag 1.0.0
@@ -2437,7 +2890,7 @@ tailwindcss 4.3.3
 tapable 2.3.3
   License: MIT
   Author: Tobias Koppers @sokra
-tar 7.5.22
+tar 8.0.5
   License: BlueOak-1.0.0
   Author: Isaac Z. Schlueter
 temp 0.9.4
@@ -2446,10 +2899,13 @@ temp 0.9.4
 temp-file 3.4.0
   License: MIT
   Author: Vladimir Krivosheev
-terser 5.51.2
+terser 5.51.4
   License: BSD-2-Clause
   Author: Mihai Bazon
 third-party-web 0.29.2
+  License: MIT
+  Author: Patrick Hulce
+third-party-web 0.30.0
   License: MIT
   Author: Patrick Hulce
 tiny-async-pool 1.3.0
@@ -2509,6 +2965,12 @@ type-check 0.4.0
 type-fest 0.13.1
   License: (MIT OR CC0-1.0)
   Author: Sindre Sorhus
+type-fest 4.18.2
+  License: (MIT OR CC0-1.0)
+  Author: Sindre Sorhus
+type-fest 5.8.0
+  License: (MIT OR CC0-1.0)
+  Author: Sindre Sorhus
 typed-array-buffer 1.0.3
   License: MIT
   Author: Jordan Harband
@@ -2551,6 +3013,9 @@ unique-slug 5.0.0
 universalify 0.1.0
   License: MIT
   Author: Ryan Zimmerman
+universalify 2.0.1
+  License: MIT
+  Author: Ryan Zimmerman
 unplugin-utils 0.3.2
   License: MIT
   Author: Kevin Deng
@@ -2570,6 +3035,9 @@ utf8-byte-length 1.0.5
   License: (WTFPL OR MIT)
   Author: Carl Xiong
 util-deprecate 1.0.1
+  License: MIT
+  Author: Nathan Rajlich
+util-deprecate 1.0.2
   License: MIT
   Author: Nathan Rajlich
 uuid 14.0.1
@@ -2617,7 +3085,7 @@ vue-component-type-helpers 3.3.11
 vue-eslint-parser 10.4.1
   License: MIT
   Author: Toru Nagashima
-vue-i18n 11.4.14
+vue-i18n 11.4.25
   License: MIT
   Author: kazuya kawaguchi
 vue-router 4.6.4
@@ -2653,19 +3121,40 @@ whatwg-mimetype 5.0.0
 whatwg-url 16.0.1
   License: MIT
   Author: Sebastian Mayr
+whatwg-url 17.1.0
+  License: MIT
+  Author: Sebastian Mayr
 when-exit 2.1.5
   License: MIT
   Author: -
-which 2.0.1
+which 2.0.2
+  License: ISC
+  Author: GitHub Inc.
+which 5.0.0
+  License: ISC
+  Author: GitHub Inc.
+which 6.0.0
   License: ISC
   Author: GitHub Inc.
 which-boxed-primitive 1.0.2
   License: MIT
   Author: Jordan Harband
+which-boxed-primitive 1.1.0
+  License: MIT
+  Author: Jordan Harband
+which-boxed-primitive 1.1.1
+  License: MIT
+  Author: Jordan Harband
 which-builtin-type 1.1.3
   License: MIT
   Author: Jordan Harband
+which-builtin-type 1.2.1
+  License: MIT
+  Author: Jordan Harband
 which-collection 1.0.1
+  License: MIT
+  Author: Jordan Harband
+which-collection 1.0.2
   License: MIT
   Author: Jordan Harband
 which-module 2.0.1
@@ -2683,10 +3172,16 @@ word-wrap 1.2.5
 wrap-ansi 6.2.0
   License: MIT
   Author: Sindre Sorhus
-wrappy 1.0.2
-  License: ISC
-  Author: Isaac Z. Schlueter
-ws 7.5.13
+wrap-ansi 7.0.0
+  License: MIT
+  Author: Sindre Sorhus
+wrap-ansi 9.0.2
+  License: MIT
+  Author: Sindre Sorhus
+ws 7.5.14
+  License: MIT
+  Author: Einar Otto Stangvik
+ws 8.23.0
   License: MIT
   Author: Einar Otto Stangvik
 wsl-utils 0.3.1
@@ -2713,16 +3208,28 @@ xtend 4.0.2
 y18n 5.0.5
   License: ISC
   Author: Ben Coe
+y18n 5.0.8
+  License: ISC
+  Author: Ben Coe
 yallist 3.0.2
   License: ISC
   Author: Isaac Z. Schlueter
-yallist 5.0.0
-  License: BlueOak-1.0.0
+yallist 4.0.0
+  License: ISC
   Author: Isaac Z. Schlueter
 yaml 2.9.0
   License: ISC
   Author: Eemeli Aro
 yargs 15.3.1
+  License: MIT
+  Author: -
+yargs 17.3.1
+  License: MIT
+  Author: -
+yargs 17.7.3
+  License: MIT
+  Author: -
+yargs 18.1.0
   License: MIT
   Author: -
 yargs-parser 21.1.1
@@ -2740,7 +3247,6 @@ zod 4.6.7
 zstddec 0.2.0
   License: MIT AND BSD-3-Clause
   Author: Don McCurdy
-
 
 Meshchat neXt native SIP components
 

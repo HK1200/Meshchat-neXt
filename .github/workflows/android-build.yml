@@ -289,6 +289,18 @@ jobs:
               shell: bash
               run: python scripts/android/provision-expat.py
 
+            - name: Set up Node and pnpm for the license inventory
+              uses: ./.github/actions/setup-node-pnpm
+              with:
+                  node-version: ${{ env.NODE_VERSION }}
+                  pnpm-version: ${{ env.PNPM_VERSION }}
+
+            - name: Install the locked license inventory inputs
+              run: pnpm install --frozen-lockfile --ignore-scripts
+
+            - name: Refresh bundled frontend license versions
+              run: python3 scripts/ci/check-frontend-license-metadata.py --refresh
+
             - name: Build Meshchat neXt wheel for repository bundle
               run: |
                   set -euo pipefail

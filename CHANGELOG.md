@@ -1,6 +1,12 @@
 # Meshchat neXt changelog
 
-## 0.1.39
+## 0.1.40
+
+- Include the patched Vue I18n and packaging dependencies from the unpublished 0.1.39 candidate, with DOMPurify retained at 3.5.0.
+- Refresh Android’s bundled frontend dependency inventory from the frozen lockfile before packaging. Reject stale critical library versions in direct Gradle builds and keep all upstream and native notices intact.
+- Keep matching Android, Windows, macOS and Linux versions, existing signing and updater identities, and saved settings.
+
+## 0.1.39 (unpublished candidate)
 
 - Update Vue I18n to 11.4.25, including its shared compiler/runtime packages, for GHSA-9qc3-h48f-7h96 and GHSA-786j-gfwp-vhm5. Keep DOMPurify pinned to 3.5.0.
 - Update the packaging tools to patched cross-spawn, Asar, glob, minimatch and filelock versions while retaining dependency integrity and release-age checks.
