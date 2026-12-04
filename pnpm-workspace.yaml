@@ -94,15 +94,15 @@ overrides:
     zod@<4.6.6: ^4.6.6
 
 minimumReleaseAgeExclude:
+    # Exact patched translation releases; retain the general seven-day policy.
+    - vue-i18n@11.4.14 || 11.4.25
+    - "@intlify/core-base@11.4.14 || 11.4.25"
+    - "@intlify/shared@11.4.14 || 11.4.25"
     # Exact tar security repair; its node-gyp adapter is pinned below.
     - tar@8.0.5
     # Exact Windows command-injection fixes, including GHSA-w3gc-668g-rf8f.
     - cross-spawn@7.1.1
-    # Exact patched releases for GHSA-83rm-6c8r-g728; keep the general age policy.
-    - vue-i18n@11.4.14
-    - "@intlify/core-base@11.4.14"
-    - "@intlify/shared@11.4.14"
-    - "@intlify/message-compiler@11.4.14"
+    - "@intlify/message-compiler@11.4.14 || 11.4.25"
     - fast-uri@4.1.3 || 4.1.4 || 4.2.3
     - lighthouse@13.4.1
     - "@puppeteer/browsers@3.0.6"
@@ -110,6 +110,7 @@ minimumReleaseAgeExclude:
     - electron@44.5.1 || 44.9.1
     - source-map-js@1.2.2
     - minimatch@11.0.10
+    - "@intlify/devtools-types@11.4.25"
 
 patchedDependencies:
     ol@10.10.0: patches/ol@10.10.0.patch

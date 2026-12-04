@@ -1,5 +1,12 @@
 # Meshchat neXt changelog
 
+## 0.1.39
+
+- Update Vue I18n to 11.4.25, including its shared compiler/runtime packages, for GHSA-9qc3-h48f-7h96 and GHSA-786j-gfwp-vhm5. Keep DOMPurify pinned to 3.5.0.
+- Update the packaging tools to patched cross-spawn, Asar, glob, minimatch and filelock versions while retaining dependency integrity and release-age checks.
+- Include the Android startup and Relay Chat notification repairs from 0.1.38, and verify that release staging selects only the final signed installer files.
+- Keep matching Android, Windows, macOS and Linux versions, existing signing and updater identities, and saved settings.
+
 ## 0.1.38
 
 - Keep an already rendered Android interface intact when a delayed startup retry reports a connection error. Verify the real WebView regression on the emulator.

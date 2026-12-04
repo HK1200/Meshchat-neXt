@@ -1,9 +1,9 @@
 {
     "upstreamVersion": "4.10.7",
-    "nextVersion": "0.1.38",
-    "displayVersion": "0.1.38",
-    "pythonVersion": "0.1.38",
-    "androidVersionCode": 43,
+    "nextVersion": "0.1.39",
+    "displayVersion": "0.1.39",
+    "pythonVersion": "0.1.39",
+    "androidVersionCode": 44,
     "buildChannel": "stable",
     "githubRepository": "hk1200/Meshchat-neXt"
 }

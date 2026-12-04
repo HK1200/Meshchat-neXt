@@ -1,6 +1,6 @@
 {
     "name": "meshchat-next",
-    "version": "0.1.38",
+    "version": "0.1.39",
     "description": "Reticulum and MeshCore messaging in one independent app",
     "homepage": "https://github.com/hk1200/Meshchat-neXt",
     "desktopName": "com.meshchatnext.app.desktop",
@@ -160,7 +160,7 @@
         "vitest": "^4.1.12",
         "vue": "^3.5.43",
         "vue-eslint-parser": "^10.4.1",
-        "vue-i18n": "^11.4.14",
+        "vue-i18n": "11.4.25",
         "vue-router": "^4.6.4",
         "vue-tsc": "^3.3.11"
     },
