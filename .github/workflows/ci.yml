@@ -349,6 +349,10 @@ jobs:
               if: matrix.shard == 0
               run: uv run pytest tests/test_android_meshchat_wrapper.py tests/test_android_emulator_smoke_script.py --basetemp=temp-tests/android-recovery-regressions -q
 
+            - name: Release draft staging regressions
+              if: matrix.shard == 0
+              run: uv run pytest tests/test_resume_release_draft.py tests/test_stage_android_release_apks.py tests/test_staged_release.py --basetemp=temp-tests/release-draft-regressions -q
+
             - name: Verify workspace clean
               uses: ./.github/actions/verify-workspace-clean
 

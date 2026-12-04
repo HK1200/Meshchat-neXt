@@ -83,12 +83,17 @@ def test_resume_uploads_only_final_packages_with_canonical_auxiliary_names(tmp_p
             str(tmp_path / "release-payloads"),
         ],
         cwd=REPO,
-        env={**os.environ, "TAG": tag, "MESHCHATNEXT_DRAFT_NOTES_ONLY": "1"},
+        env={**os.environ, "TAG": "HEAD", "MESHCHATNEXT_DRAFT_NOTES_ONLY": "1"},
         capture_output=True,
         text=True,
         check=True,
     )
     notes = result.stdout
+    # Only inspect the asset table: unrelated commit messages may mention a
+    # diagnostic filename without making that file an upload candidate.
+    checksums = notes.split("<summary><strong>SHA256 Checksums</strong></summary>", 1)[
+        1
+    ].split("</details>", 1)[0]
     for name in [
         "signed.apk",
         "linux-x64.deb",
@@ -101,7 +106,7 @@ def test_resume_uploads_only_final_packages_with_canonical_auxiliary_names(tmp_p
         "openvex.json",
         "linux.intoto.jsonl",
     ]:
-        assert f"| {name} |" in notes
+        assert f"| {name} |" in checksums
     for name in [
         "output.bin",
         "test.html",
@@ -110,4 +115,4 @@ def test_resume_uploads_only_final_packages_with_canonical_auxiliary_names(tmp_p
         "__openvex.json",
         "builder-debug.yml",
     ]:
-        assert name not in notes
+        assert name not in checksums
