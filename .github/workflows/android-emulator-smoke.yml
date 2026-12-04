@@ -66,6 +66,7 @@ env:
         downloads.xiph.org:443
         ftp.osuosl.org:443
         dl.google.com:443
+        android.googlesource.com:443
         maven.google.com:443
         jitpack.io:443
         repo.maven.apache.org:443
@@ -301,6 +302,8 @@ jobs:
                   emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
                   disable-animations: true
                   script: |
+                      # Factory API-30 WebView predates the documented browser minimum.
+                      python3 scripts/ci/prepare-test-webview.py --serial "$(adb get-serialno)"
                       # Isolate document fixtures and restore normal launch after instrumentation.
                       bash scripts/ci/android-startup-navigation-tests.sh "$(ls -1 android/app/build/outputs/apk/debug/*.apk | head -n 1)" android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
                       # Match the existing Permission checkup's background-battery grant.
@@ -317,5 +320,6 @@ jobs:
                       temp-tests/android-background-recovery/
                       temp-tests/android-native-layout-smoke.json
                       temp-tests/android-startup-navigation/
+                      temp-tests/android-webview/proof.json
                   if-no-files-found: warn
                   retention-days: 7

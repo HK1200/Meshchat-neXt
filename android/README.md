@@ -66,3 +66,13 @@ The script verifies the pinned generated C source and downloads checksum-pinned 
 ## Google Play builds
 
 Use `-PgooglePlay=true` when building `:app:bundleRelease` for Play. This selects SDK 36, removes APK-installer and all-files permissions from the generated Play manifest, and directs users to Google Play for updates. The ordinary GitHub APK retains its verified GitHub updater. Both builds use the same app ID, version code and signing key.
+
+## Android browser component
+
+Keep Android System WebView (and Chrome when it provides WebView) updated through
+Google Play or the device vendor. The same Chrome 111-or-newer minimum documented
+for the web interface applies to the embedded Android interface. Factory API-30
+emulator images contain WebView 83 and cannot parse the application entry module.
+CI records that factory version, installs a checksum-pinned official AOSP test
+provider only in its disposable emulator, and runs the actual Messages startup
+assertions. This provider is never packaged in neXt or installed on users' phones.
