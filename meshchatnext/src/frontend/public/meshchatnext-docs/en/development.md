@@ -136,6 +136,28 @@ Before a Testing or Beta cut, edit release/channel_prompt.json (focus_areas, not
 7. Flatpak: the tag's `flatpak-ostree` job publishes to `https://cdn.quad4.io/flatpak/` on branch `testing`, `beta`, or `stable`. Keep that OSTree tree under `flatpak/` only. After the first good CDN publish, disable GitHub Pages if it still hosts the old Flatpak tree.
 8. Bunny pull zone (`cdn.quad4.io`, zone id `6505458`): edge rules keep Flatpak discovery files at 60s TTL (`summary*`, `refs/*`, `summaries/*`, `*.flatpakref`, `*.flatpakrepo`, landing page) and object/delta files at 1-year immutable. Release upload still purges discovery URLs when `BUNNY_API_KEY` and `BUNNY_PULL_ZONE_ID` are set, then verifies the live index. Without those secrets, purge is skipped and the 60s edge TTL is the safety net.
 
+### Qualify final packages before publishing
+
+For a Stable release that needs device qualification, dispatch **Build release**
+on its immutable `vX.Y.Z` tag with `stage_only=true` and `android_only=false`.
+This builds the final signed Android APK, every desktop/Linux package and all
+three provenance groups. The separate staging gate requires every build and
+provenance job to succeed and both publication jobs to be skipped. It creates
+no GitHub release and writes no CDN downloads, Flatpak repository or updater
+pointers. The pinned tag and Actions artifacts are still visible on GitHub.
+
+Download and verify the original artifacts, then run the fresh-install,
+populated-upgrade, updater and long-running device checks on those exact bytes.
+Record the APK hash at the beginning and end. A local candidate or a later
+rebuild does not qualify a different APK as the exact tested file.
+
+After qualification, **Resume a stable release draft** can attach the packages
+and provenance from that same original build run. Prepare and verify signed
+updater manifests and all release assets before publishing. Do not rebuild the
+Android APK after its long-running qualification or combine packages from
+different run IDs. `stage_only` defaults to false for existing release callers;
+select true explicitly whenever qualification must precede distribution.
+
 Hard rule for CI speed: cache toolchains and downloads only. Tagged release binaries must be built inside that tag's single build-release run_id. Never attach artifacts from another run.
 
 Prerelease retention: keep about 7 Testing and 5 Beta GitHub prereleases (scripts/ci/github-prune-channel-prereleases.sh). Stable releases are never auto-deleted.
