@@ -3,6 +3,7 @@
 ## 0.1.38
 
 - Keep an already rendered Android interface intact when a delayed startup retry reports a connection error. Verify the real WebView regression on the emulator.
+- Fix cold Android startup by waiting for the actual app interface to mount, retrying browser error documents and allowing a slow first load to finish without repeated reloads.
 - Serve frontend and documentation files without the failing SSL sendfile fallback, preserving range requests, compressed files, caching and path restrictions.
 
 - Upgrade and pin DOMPurify to 3.5.0, including transitive resolutions, for GHSA-qm7q-q8h9-jg8q and GHSA-hrxw-jjj6-2g2j. Existing renderers do not enable the affected SAFE_FOR_TEMPLATES option.

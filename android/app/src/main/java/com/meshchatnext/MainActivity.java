@@ -123,6 +123,8 @@ public class MainActivity extends AppCompatActivity {
     private ValueCallback<Uri[]> filePathCallback = null;
     private boolean startupRequestHadLoadError = false;
     private boolean startupPageLoaded = false;
+    private boolean startupNavigationInFlight = false;
+    private int startupNavigationGeneration = 0;
     private boolean backendFailed = false;
     private int meshchatServerStartAttempts = 0;
     private int connectionAttempts = 0;
@@ -350,11 +352,7 @@ public class MainActivity extends AppCompatActivity {
                     if (startupRequestHadLoadError) {
                         return;
                     }
-                    startupPageLoaded = true;
-                    mainHandler.removeCallbacksAndMessages(null);
-                    hideStartupLoadingOverlay();
-                    dispatchPendingIntentUri();
-                    dispatchCallNotificationAction();
+                    verifyStartupDocument(view, startupNavigationGeneration);
                     return;
                 }
                 hideStartupLoadingOverlay();
@@ -363,6 +361,10 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
+                if (!startupPageLoaded) {
+                    startupNavigationGeneration += 1;
+                    startupNavigationInFlight = isStartupRequest(url);
+                }
                 if (!startupPageLoaded && isStartupRequest(url)) {
                     startupRequestHadLoadError = false;
                     webView.setVisibility(android.view.View.INVISIBLE);
@@ -399,6 +401,7 @@ public class MainActivity extends AppCompatActivity {
                 // rendered successfully. Keep that working interface intact.
                 if (!startupPageLoaded && request != null && request.isForMainFrame()
                     && isStartupRequest(request.getUrl().toString())) {
+                    startupNavigationInFlight = false;
                     startupRequestHadLoadError = true;
                     view.stopLoading();
                     view.loadUrl("about:blank");
@@ -413,6 +416,7 @@ public class MainActivity extends AppCompatActivity {
             public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
                 super.onReceivedError(view, errorCode, description, failingUrl);
                 if (isStartupRequest(failingUrl) && !startupPageLoaded) {
+                    startupNavigationInFlight = false;
                     startupRequestHadLoadError = true;
                     view.stopLoading();
                     view.loadUrl("about:blank");
@@ -650,7 +654,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         if (isRemoteBackendMode()) {
-            webView.loadUrl(resolveBackendUrl());
+            beginStartupNavigation();
             scheduleConnectionRetry("Connecting to remote backend…");
         } else {
             startMeshChatServer();
@@ -1087,7 +1091,7 @@ public class MainActivity extends AppCompatActivity {
                     if (errorText != null) {
                         errorText.setVisibility(android.view.View.GONE);
                     }
-                    webView.loadUrl(resolveBackendUrl());
+                    beginStartupNavigation();
                     scheduleConnectionRetry("Connecting to remote backend…");
                 })
                 .setCancelable(true)
@@ -1189,6 +1193,51 @@ public class MainActivity extends AppCompatActivity {
         webView.evaluateJavascript(js, null);
     }
 
+    private void beginStartupNavigation() {
+        startupNavigationGeneration += 1;
+        startupNavigationInFlight = true;
+        startupRequestHadLoadError = false;
+        webView.loadUrl(resolveBackendUrl());
+    }
+
+    private void verifyStartupDocument(WebView view, int generation) {
+        if (startupPageLoaded || backendFailed || startupRequestHadLoadError
+            || isFinishing() || isDestroyed() || generation != startupNavigationGeneration
+            || connectionAttempts > MAX_CONNECTION_ATTEMPTS
+            || !isStartupRequest(view.getUrl())) {
+            return;
+        }
+        // Chrome error pages can keep the requested backend URL. A real app
+        // document has #app; its children appear once the interface mounts.
+        view.evaluateJavascript(
+            "(function(){var root=document.getElementById('app');"
+                + "return root ? root.childElementCount > 0 : null;})()",
+            state -> {
+                if (startupPageLoaded || backendFailed || startupRequestHadLoadError
+                    || isFinishing() || isDestroyed() || generation != startupNavigationGeneration
+                    || connectionAttempts > MAX_CONNECTION_ATTEMPTS
+                    || !isStartupRequest(view.getUrl())) {
+                    return;
+                }
+                if ("true".equals(state)) {
+                    startupNavigationInFlight = false;
+                    startupPageLoaded = true;
+                    mainHandler.removeCallbacksAndMessages(null);
+                    hideStartupLoadingOverlay();
+                    dispatchPendingIntentUri();
+                    dispatchCallNotificationAction();
+                } else if ("false".equals(state)) {
+                    // The valid HTML shell is still mounting. Keep the existing
+                    // overall startup budget and let its scripts finish.
+                    mainHandler.postDelayed(() -> verifyStartupDocument(view, generation), 250L);
+                } else {
+                    startupNavigationInFlight = false;
+                    startupRequestHadLoadError = true;
+                }
+            }
+        );
+    }
+
     private void scheduleConnectionRetry(String message) {
         if (startupPageLoaded || backendFailed) {
             return;
@@ -1218,7 +1267,11 @@ public class MainActivity extends AppCompatActivity {
                 }
                 return;
             }
-            webView.loadUrl(resolveBackendUrl());
+            // A cold WebView can take time to compile and mount the app.
+            // Repeated loadUrl calls cancel that useful work before it finishes.
+            if (!startupNavigationInFlight) {
+                beginStartupNavigation();
+            }
             scheduleConnectionRetry(
                 isRemoteBackendMode() ? "Still connecting to remote backend…" : "Still starting…"
             );

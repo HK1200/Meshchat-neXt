@@ -24,7 +24,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import static org.junit.Assert.*;
 
-/** Exercise a real late WebView error after the complete interface renders. */
+/** Exercise cold-start document readiness and late WebView errors. */
 @RunWith(AndroidJUnit4.class)
 @SdkSuppress(minSdkVersion = 26)
 public class StartupNavigationTest {
@@ -34,12 +34,166 @@ public class StartupNavigationTest {
         scenario.onActivity(activity -> {
             WebView view = activity.findViewById(R.id.webView);
             if (view.getVisibility() != View.VISIBLE || view.getProgress() != 100) { answered.countDown(); return; }
-            view.evaluateJavascript("document.readyState === 'complete' && !!document.getElementById('app') && document.getElementById('app').textContent.includes('Meshchat neXt')", value -> {
+            view.evaluateJavascript("document.readyState === 'complete' && !!document.getElementById('app') && (document.getElementById('app').textContent.includes('Meshchat neXt') || document.getElementById('app').textContent.includes('Conversations'))", value -> {
                 ready.set("true".equals(value)); answered.countDown();
             });
         });
         assertTrue("WebView did not answer the readiness query", answered.await(10, TimeUnit.SECONDS));
         return ready.get();
+    }
+
+    @Test public void nonApplicationDocumentKeepsTheStartupOverlay() throws Exception {
+        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("meshchatnext://app/messages"));
+        intent.setClass(InstrumentationRegistry.getInstrumentation().getTargetContext(), MainActivity.class);
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(intent)) {
+            AtomicReference<WebView> document = new AtomicReference<>();
+            AtomicReference<WebViewClient> client = new AtomicReference<>();
+            CountDownLatch complete = new CountDownLatch(1);
+            try {
+                scenario.onActivity(activity -> {
+                    WebView original = activity.findViewById(R.id.webView);
+                    client.set(original.getWebViewClient());
+                    original.setWebViewClient(new WebViewClient());
+                    original.stopLoading();
+                    WebView probe = new WebView(activity);
+                    probe.getSettings().setJavaScriptEnabled(true);
+                    document.set(probe);
+                    probe.setWebViewClient(new WebViewClient() {
+                        @Override public void onPageFinished(WebView view, String url) {
+                            complete.countDown();
+                        }
+                    });
+                    // Use a separate real document so an earlier canceled
+                    // backend request cannot replace this controlled fixture.
+                    probe.loadDataWithBaseURL(RemoteBackendUrl.LOCAL_BACKEND_URL + "/",
+                        "<html><head><title>Not the application</title></head><body>Unavailable</body></html>",
+                        "text/html", "UTF-8", RemoteBackendUrl.LOCAL_BACKEND_URL + "/");
+                });
+                assertTrue("The non-application document must actually load", complete.await(30, TimeUnit.SECONDS));
+                scenario.onActivity(activity -> {
+                    try {
+                        java.lang.reflect.Field loaded = MainActivity.class.getDeclaredField("startupPageLoaded");
+                        loaded.setAccessible(true);
+                        loaded.setBoolean(activity, false);
+                        java.lang.reflect.Field errorState = MainActivity.class.getDeclaredField("startupRequestHadLoadError");
+                        errorState.setAccessible(true);
+                        errorState.setBoolean(activity, false);
+                        java.lang.reflect.Field handler = MainActivity.class.getDeclaredField("mainHandler");
+                        handler.setAccessible(true);
+                        ((android.os.Handler) handler.get(activity)).removeCallbacksAndMessages(null);
+                        WebView probe = document.get();
+                        assertEquals("The browser document must retain the backend origin",
+                            RemoteBackendUrl.LOCAL_BACKEND_URL + "/", probe.getUrl());
+                        activity.findViewById(R.id.webView).setVisibility(View.INVISIBLE);
+                        client.get().onPageFinished(probe, probe.getUrl());
+                    } catch (ReflectiveOperationException error) {
+                        throw new AssertionError(error);
+                    }
+                });
+                SystemClock.sleep(500);
+                AtomicReference<Integer> visibility = new AtomicReference<>();
+                scenario.onActivity(activity -> visibility.set(activity.findViewById(R.id.webView).getVisibility()));
+                assertEquals("A non-application page must keep the startup overlay", Integer.valueOf(View.INVISIBLE), visibility.get());
+            } finally {
+                scenario.onActivity(activity -> {
+                    if (client.get() != null) {
+                        ((WebView) activity.findViewById(R.id.webView)).setWebViewClient(client.get());
+                    }
+                    if (document.get() != null) document.get().destroy();
+                });
+            }
+        }
+    }
+
+    @Test public void validAppShellCanFinishMountingWithoutBeingReloaded() throws Exception {
+        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("meshchatnext://app/messages"));
+        intent.setClass(InstrumentationRegistry.getInstrumentation().getTargetContext(), MainActivity.class);
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(intent)) {
+            AtomicReference<WebViewClient> client = new AtomicReference<>();
+            java.util.concurrent.atomic.AtomicInteger requests = new java.util.concurrent.atomic.AtomicInteger();
+            CountDownLatch documentLoaded = new CountDownLatch(1);
+            final String fixtureUrl = RemoteBackendUrl.LOCAL_BACKEND_URL + "/?startup-mount-fixture";
+            try {
+                scenario.onActivity(activity -> {
+                    try {
+                        java.lang.reflect.Field loaded = MainActivity.class.getDeclaredField("startupPageLoaded");
+                        loaded.setAccessible(true);
+                        loaded.setBoolean(activity, false);
+                        java.lang.reflect.Field errorState = MainActivity.class.getDeclaredField("startupRequestHadLoadError");
+                        errorState.setAccessible(true);
+                        errorState.setBoolean(activity, false);
+                        java.lang.reflect.Field handler = MainActivity.class.getDeclaredField("mainHandler");
+                        handler.setAccessible(true);
+                        ((android.os.Handler) handler.get(activity)).removeCallbacksAndMessages(null);
+                        WebView view = activity.findViewById(R.id.webView);
+                        view.stopLoading();
+                        client.set(view.getWebViewClient());
+                        view.setWebViewClient(new WebViewClient() {
+                            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(
+                                WebView current, WebResourceRequest request) {
+                                if (request.isForMainFrame()
+                                    && request.getUrl().toString().startsWith(RemoteBackendUrl.LOCAL_BACKEND_URL)) {
+                                    requests.incrementAndGet();
+                                    byte[] html = ("<html><head><title>Mounting shell</title></head>"
+                                        + "<body><div id='app'></div></body></html>")
+                                        .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                                    return new android.webkit.WebResourceResponse("text/html", "UTF-8",
+                                        new java.io.ByteArrayInputStream(html));
+                                }
+                                return client.get().shouldInterceptRequest(current, request);
+                            }
+                            @Override public void onPageStarted(WebView current, String url, android.graphics.Bitmap icon) {
+                                client.get().onPageStarted(current, url, icon);
+                            }
+                            @Override public void onPageFinished(WebView current, String url) {
+                                client.get().onPageFinished(current, url);
+                                if (fixtureUrl.equals(url)) documentLoaded.countDown();
+                            }
+                            @Override public void onReceivedError(WebView current, WebResourceRequest request, WebResourceError error) {
+                                client.get().onReceivedError(current, request, error);
+                            }
+                        });
+                        view.loadUrl(fixtureUrl);
+                    } catch (ReflectiveOperationException error) {
+                        throw new AssertionError(error);
+                    }
+                });
+                assertTrue("The valid empty shell must finish loading", documentLoaded.await(30, TimeUnit.SECONDS));
+                scenario.onActivity(activity -> {
+                    try {
+                        java.lang.reflect.Method retry = MainActivity.class.getDeclaredMethod("scheduleConnectionRetry", String.class);
+                        retry.setAccessible(true);
+                        retry.invoke(activity, "Waiting for the private mounting fixture");
+                    } catch (ReflectiveOperationException error) {
+                        throw new AssertionError(error);
+                    }
+                });
+                // Let the actual retry timer run while the shell is valid but
+                // empty. Release the mount explicitly rather than racing a JS timer.
+                SystemClock.sleep(1300);
+                scenario.onActivity(activity -> {
+                    WebView view = activity.findViewById(R.id.webView);
+                    assertEquals("An empty app shell must keep the startup overlay", View.INVISIBLE, view.getVisibility());
+                    assertEquals("Startup polling must not reload a valid shell", 1, requests.get());
+                    view.evaluateJavascript("var content=document.createElement('main');content.textContent='Conversations';document.getElementById('app').appendChild(content);", null);
+                });
+                long deadline = SystemClock.elapsedRealtime() + 30000;
+                boolean ready = false;
+                while (SystemClock.elapsedRealtime() < deadline && !(ready = interfaceReady(scenario))) {
+                    SystemClock.sleep(100);
+                }
+                assertTrue("The real WebView must finish the delayed app mount", ready);
+                scenario.onActivity(activity -> assertEquals("The mounted fixture must remain loaded",
+                    "Mounting shell", ((WebView) activity.findViewById(R.id.webView)).getTitle()));
+                assertEquals("Exactly one navigation must finish the mount", 1, requests.get());
+            } finally {
+                scenario.onActivity(activity -> {
+                    if (client.get() != null) {
+                        ((WebView) activity.findViewById(R.id.webView)).setWebViewClient(client.get());
+                    }
+                });
+            }
+        }
     }
 
     @Test public void lateConnectionErrorDoesNotBlankTheRenderedInterface() throws Exception {
