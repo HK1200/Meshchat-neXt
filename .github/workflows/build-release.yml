@@ -39,6 +39,10 @@ name: Build release
 on:
     workflow_dispatch:
         inputs:
+            stage_only:
+                description: Build all signed packages and provenance without publishing downloads or feeds
+                type: boolean
+                default: false
             android_only:
                 description: Build and sign Android artifacts without creating a release
                 type: boolean
@@ -845,7 +849,7 @@ jobs:
     flatpak-ostree:
         name: Flatpak OSTree (BunnyCDN)
         needs: [flatpak]
-        if: startsWith(github.ref, 'refs/tags/')
+        if: ${{ !inputs.stage_only && startsWith(github.ref, 'refs/tags/') }}
         runs-on: ubuntu-latest
         environment: release
         # The CDN publish is best effort. A failure here must not fail the
@@ -1227,6 +1231,7 @@ jobs:
             always() &&
             !cancelled() &&
             startsWith(github.ref, 'refs/tags/') &&
+            !inputs.stage_only &&
             needs.linux-release.result == 'success' &&
             needs.collect-linux-slsa-subjects.result == 'success' &&
             needs.slsa-provenance-linux.result == 'success' &&
@@ -1442,6 +1447,7 @@ jobs:
             always() &&
             !cancelled() &&
             !inputs.android_only &&
+            !inputs.stage_only &&
             startsWith(github.ref, 'refs/tags/')
         needs:
             - flatpak
@@ -1475,3 +1481,49 @@ jobs:
                     fail=1
                   fi
                   exit "$fail"
+
+    staged-artifact-gate:
+        name: Verify complete unpublished release packages
+        if: >-
+            always() &&
+            !cancelled() &&
+            inputs.stage_only &&
+            !inputs.android_only &&
+            startsWith(github.ref, 'refs/tags/v')
+        needs:
+            - frontend
+            - frontend-android
+            - android-release
+            - linux-release
+            - flatpak
+            - build-release
+            - collect-linux-slsa-subjects
+            - slsa-provenance-linux
+            - collect-desktop-slsa-subjects
+            - slsa-provenance-desktop
+            - collect-android-flatpak-slsa-subjects
+            - slsa-provenance-android-flatpak
+            - flatpak-ostree
+            - draft-github-release
+        runs-on: ubuntu-latest
+        steps:
+            - name: Harden runner
+              uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+              with:
+                  egress-policy: block
+                  allowed-endpoints: ${{ env.HARDEN_ENDPOINTS }}
+            - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+              with:
+                  persist-credentials: false
+            - name: Require all packages and provenance with no publication
+              env:
+                  STAGED_RELEASE_JOBS: ${{ toJSON(needs) }}
+              run: python3 scripts/ci/verify-staged-release.py --report temp-tests/release-staging-proof.json
+            - name: Retain the staging gate result
+              if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: release-staging-proof-${{ github.run_id }}
+                  path: temp-tests/release-staging-proof.json
+                  if-no-files-found: error
+                  retention-days: 7
