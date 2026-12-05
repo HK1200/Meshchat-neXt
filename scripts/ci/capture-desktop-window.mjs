@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: 0BSD
 // Capture only a live page from the isolated app's literal loopback origin.
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 
-const [portText, expectedOrigin, screenshot, reportFile] = process.argv.slice(2);
+const [portText, expectedOrigin, screenshot, reportFile, preloadFile] = process.argv.slice(2);
 const port = Number(portText);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("Invalid private debugging port");
 const expected = new URL(expectedOrigin);
@@ -79,11 +79,16 @@ await new Promise((resolve, reject) => {
 let sequence = 0;
 const pending = new Map();
 const contexts = new Map();
+const scripts = new Map();
+let resolvePaused;
+let sandboxEvidence;
 ws.addEventListener("message", (event) => {
     const message = JSON.parse(event.data);
     if (message.method === "Runtime.executionContextCreated")
         contexts.set(message.params.context.id, message.params.context);
     if (message.method === "Runtime.executionContextDestroyed") contexts.delete(message.params.executionContextId);
+    if (message.method === "Debugger.scriptParsed") scripts.set(message.params.scriptId, message.params);
+    if (message.method === "Debugger.paused" && resolvePaused) resolvePaused(message.params);
     const request = pending.get(message.id);
     if (!request) return;
     pending.delete(message.id);
@@ -122,19 +127,87 @@ let snapshot;
 let sandboxVerified = false;
 try {
     await call("Runtime.enable");
-    for (let attempt = 0; attempt < 10 && !sandboxVerified; attempt++) {
-        for (const context of contexts.values()) {
-            if (context.auxData?.isDefault !== false || !context.name.includes("Electron")) continue;
-            const result = await call("Runtime.evaluate", {
-                contextId: context.id,
-                returnByValue: true,
-                expression:
-                    "typeof process !== 'undefined' && process.type === 'renderer' && process.sandboxed === true && process.contextIsolated === true",
-            });
-            if (!result.exceptionDetails && result.result?.value === true) sandboxVerified = true;
-        }
-        if (!sandboxVerified) await new Promise((resolve) => setTimeout(resolve, 200));
+    // Electron passes `process` into the preload's function scope; it is not a
+    // document global. Observe that original scope during its existing read-only
+    // version getter, then immediately resume. No source or values are changed.
+    await call("Debugger.enable");
+    const expectedPreload = await readFile(preloadFile, "utf8");
+    if (
+        expectedPreload.length > 512 * 1024 ||
+        !expectedPreload.startsWith("// SPDX-License-Identifier: 0BSD") ||
+        !expectedPreload.includes('contextBridge.exposeInMainWorld("electron",')
+    )
+        throw new Error("The expected original preload source is invalid");
+    const isolatedIds = new Set(
+        [...contexts.values()]
+            .filter((context) => context.auxData?.isDefault === false && context.name.includes("Electron"))
+            .map((context) => context.id)
+    );
+    const preload = [];
+    for (const script of scripts.values()) {
+        // The sandbox wraps this file in an anonymous function. Match its exact
+        // original bytes inside that wrapper instead of guessing a script URL.
+        if (
+            !isolatedIds.has(script.executionContextId) ||
+            script.length < expectedPreload.length ||
+            script.length > expectedPreload.length + 4096
+        )
+            continue;
+        const original = await call("Debugger.getScriptSource", { scriptId: script.scriptId });
+        if (original.scriptSource.includes(expectedPreload)) preload.push({ ...script, ...original });
     }
+    if (preload.length !== 1) throw new Error("The byte-identical original preload script was not uniquely identified");
+    const original = preload[0];
+    const lines = original.scriptSource.split("\n");
+    const getterLines = lines.flatMap((line, index) =>
+        line.trim() === "return process.versions.electron;" ? [index] : []
+    );
+    if (getterLines.length !== 1) throw new Error("The existing read-only version getter was not found");
+    const breakpoint = await call("Debugger.setBreakpoint", {
+        location: { scriptId: preload[0].scriptId, lineNumber: getterLines[0] },
+    });
+    let paused = false;
+    let timer;
+    let trigger;
+    try {
+        const waitPaused = new Promise((resolve, reject) => {
+            timer = setTimeout(() => reject(new Error("The original preload observation did not pause")), 10000);
+            resolvePaused = resolve;
+        });
+        trigger = call("Runtime.evaluate", { expression: "window.electron.electronVersion()", returnByValue: true });
+        trigger.catch(() => {});
+        const event = await waitPaused;
+        paused = true;
+        clearTimeout(timer);
+        const frames = event.callFrames.filter((frame) => frame.location.scriptId === preload[0].scriptId);
+        if (!event.hitBreakpoints?.includes(breakpoint.breakpointId) || frames.length < 1)
+            throw new Error("The observation did not reach the original preload getter");
+        const value = await call("Debugger.evaluateOnCallFrame", {
+            callFrameId: frames[0].callFrameId,
+            expression:
+                "({ type: process.type, sandboxed: process.sandboxed, contextIsolated: process.contextIsolated, electronVersion: process.versions.electron })",
+            returnByValue: true,
+            throwOnSideEffect: true,
+        });
+        if (value.exceptionDetails) throw new Error("The original preload security fields could not be read");
+        sandboxEvidence = value.result?.value;
+        if (sandboxEvidence)
+            sandboxEvidence.original_preload_sha256 = createHash("sha256").update(expectedPreload).digest("hex");
+        sandboxVerified =
+            sandboxEvidence?.type === "renderer" &&
+            sandboxEvidence.sandboxed === true &&
+            sandboxEvidence.contextIsolated === true &&
+            typeof sandboxEvidence.electronVersion === "string" &&
+            sandboxEvidence.electronVersion.length > 0;
+    } finally {
+        clearTimeout(timer);
+        resolvePaused = undefined;
+        if (paused) await call("Debugger.resume");
+        await call("Debugger.removeBreakpoint", { breakpointId: breakpoint.breakpointId });
+    }
+    const getter = await trigger;
+    if (getter.exceptionDetails || getter.result?.value !== sandboxEvidence?.electronVersion)
+        throw new Error("The original read-only getter did not finish normally");
     if (!sandboxVerified) throw new Error("The actual renderer did not confirm sandboxing and context isolation");
     while (Date.now() < deadline) {
         const value = await call("Runtime.evaluate", { expression, returnByValue: true });
@@ -191,6 +264,7 @@ try {
                 synthetic_profile_only: true,
                 sandbox_disabled: false,
                 sandboxed_preload_verified: sandboxVerified,
+                renderer_security_observation: sandboxEvidence,
             },
             null,
             2
@@ -202,6 +276,10 @@ try {
         error: String(error).slice(0, 500),
         captured_utc: new Date().toISOString(),
         sandboxed_preload_verified: sandboxVerified,
+        renderer_security_observation: sandboxEvidence,
+        preload_scripts: [...scripts.values()]
+            .filter((script) => script.url.includes("preload"))
+            .map((script) => ({ id: script.scriptId, url: script.url })),
         snapshot: snapshot ?? null,
         contexts: [...contexts.values()]
             .slice(0, 32)

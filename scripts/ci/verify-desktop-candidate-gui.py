@@ -164,6 +164,7 @@ def graphical_smoke(backend, output, version):
                         origin,
                         str(screenshot),
                         str(report),
+                        str(HERE.parents[1] / "electron/preload.bundle.js"),
                     ],
                     check=True,
                     timeout=110,
@@ -176,6 +177,25 @@ def graphical_smoke(backend, output, version):
                     or not observed["sandboxed_preload_verified"]
                 ):
                     raise ValueError("Live desktop observation failed")
+                security = observed["renderer_security_observation"]
+                expected_preload = HERE.parents[1] / "electron/preload.bundle.js"
+                if (
+                    security.get("original_preload_sha256")
+                    != hashlib.file_digest(
+                        expected_preload.open("rb"), "sha256"
+                    ).hexdigest()
+                ):
+                    raise ValueError(
+                        "The security observation used a different preload source"
+                    )
+                if (
+                    security.get("type") != "renderer"
+                    or security.get("sandboxed") is not True
+                    or security.get("contextIsolated") is not True
+                ):
+                    raise ValueError(
+                        "Original renderer security fields do not confirm sandboxing"
+                    )
                 config = get("/api/v1/config")["config"]
                 if (
                     config["display_name"] != "Offline candidate profile"
@@ -198,6 +218,7 @@ def graphical_smoke(backend, output, version):
                         "screenshot_sha256": observed["screenshot_sha256"],
                         "identity_and_settings_preserved": True,
                         "actual_live_page_snapshot": observed["snapshot"],
+                        "renderer_security_observation": security,
                         "sandbox_disabled": False,
                         "sandboxed_preload_verified": observed[
                             "sandboxed_preload_verified"
