@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: 0BSD
 """Reuse immutable artifact guards, then render the actual desktop app twice."""
 
+import errno
 import hashlib
 import http.cookiejar
 import importlib.util
@@ -64,8 +65,14 @@ def unused_port():
 def desktop_port():
     # The shipped shell intentionally trusts only its standard loopback port.
     # Refuse a competing listener instead of inspecting or stopping that app.
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 9338))
+    with socket.socket() as probe:
+        probe.settimeout(1)
+        result = probe.connect_ex(("127.0.0.1", 9338))
+    if result == 0:
+        raise OSError(errno.EADDRINUSE, "A live app already owns the desktop port")
+    if result not in {errno.ECONNREFUSED, getattr(errno, "WSAECONNREFUSED", 10061)}:
+        raise OSError(result, "The private desktop port could not be checked")
+    # A closed listener's TIME_WAIT sockets must not be mistaken for a live app.
     return 9338
 
 

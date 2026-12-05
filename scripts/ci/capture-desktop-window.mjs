@@ -131,7 +131,9 @@ try {
     // document global. Observe that original scope during its existing read-only
     // version getter, then immediately resume. No source or values are changed.
     await call("Debugger.enable");
-    const expectedPreload = await readFile(preloadFile, "utf8");
+    // Windows checkout may use CRLF; the verified generated file in the actual
+    // frozen package uses LF. Normalize only the checkout, never observed code.
+    const expectedPreload = (await readFile(preloadFile, "utf8")).replace(/\r\n/g, "\n");
     if (
         expectedPreload.length > 512 * 1024 ||
         !expectedPreload.startsWith("// SPDX-License-Identifier: 0BSD") ||

@@ -79,3 +79,18 @@ def test_desktop_port_refuses_a_competing_app_without_stopping_it():
         with pytest.raises(OSError):
             module.desktop_port()
         assert occupied.getsockname() == ("127.0.0.1", 9338)
+
+
+def test_desktop_port_accepts_a_closed_owned_listener():
+    with socket.socket() as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            listener.bind(("127.0.0.1", 9338))
+        except OSError:
+            pytest.skip("The real desktop is using its normal port")
+        listener.listen()
+        with socket.create_connection(("127.0.0.1", 9338), timeout=1) as client:
+            accepted, _ = listener.accept()
+            accepted.close()
+            assert client.recv(1) == b""
+    assert module.desktop_port() == 9338
