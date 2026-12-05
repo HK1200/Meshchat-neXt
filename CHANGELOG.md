@@ -1,6 +1,12 @@
 # Meshchat neXt changelog
 
-## 0.1.40
+## 0.1.41
+
+- Retry temporarily occupied Reticulum listener ports before startup recovery changes a saved interface. Preserve the existing bounded recovery and warning for persistent failures.
+- Include the patched Vue I18n, packaging dependencies and Android notice-inventory repair from the unpublished 0.1.39/0.1.40 candidates. Keep DOMPurify at 3.5.0 and all upstream notices intact.
+- Keep matching Android, Windows, macOS and Linux versions, the existing signing and updater identities, and saved conversations and settings.
+
+## 0.1.40 (unpublished candidate)
 
 - Include the patched Vue I18n and packaging dependencies from the unpublished 0.1.39 candidate, with DOMPurify retained at 3.5.0.
 - Refresh Android’s bundled frontend dependency inventory from the frozen lockfile before packaging. Reject stale critical library versions in direct Gradle builds and keep all upstream and native notices intact.

@@ -364,7 +364,7 @@ interface_enabled = true
         cfg = ConfigObj(str(config_path))
         assert str(
             cfg["interfaces"]["AutoInterface2"]["interface_enabled"],
-        ).lower() in ("false", "no", "0")
+        ).lower() in ("true", "yes", "1")
     finally:
         RNS.Reticulum._Reticulum__instance = saved_instance
 

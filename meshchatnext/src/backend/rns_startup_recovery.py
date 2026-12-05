@@ -15,6 +15,7 @@ storage. This module:
 from __future__ import annotations
 
 import contextlib
+import errno
 import io
 import logging
 import os
@@ -44,6 +45,8 @@ _HIGH_RISK_TYPES = (
     "PipeInterface",
     "I2PInterface",
 )
+
+_TRANSIENT_BIND_RETRY_DELAYS = (0.5, 1.0, 2.0)
 
 _CAPTURED_ERROR_LOG_LINES: list[str] = []
 _ORIGINAL_RNS_LOG = None
@@ -135,6 +138,29 @@ def _mentions_i2p(text: str) -> bool:
 
 class RnsPanicError(RuntimeError):
     """Raised instead of os._exit when RNS would panic or hard-exit."""
+
+
+def _is_transient_bind_error(error: BaseException) -> bool:
+    """Recognize a busy listener, including the error RNS logs before panic."""
+    current: BaseException | None = error
+    seen: set[int] = set()
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, OSError) and (
+            current.errno == errno.EADDRINUSE
+            or getattr(current, "winerror", None) == 10048
+        ):
+            return True
+        if "address already in use" in str(current).casefold():
+            return True
+        current = current.__cause__ or current.__context__
+    if isinstance(error, RnsPanicError):
+        pattern = rf"\[(?:Errno {errno.EADDRINUSE}|WinError 10048)\]"
+        return any(
+            "address already in use" in line.casefold() or re.search(pattern, line)
+            for line in _CAPTURED_ERROR_LOG_LINES
+        )
+    return False
 
 
 def install_rns_panic_containment(*, force: bool = False) -> bool:
@@ -747,7 +773,12 @@ def create_reticulum_with_recovery(
     construct: Callable[[], Any],
     max_attempts: int = 5,
 ) -> Any:
-    """Construct RNS, progressively disabling bad interfaces on failure."""
+    """Construct RNS, retrying temporary binds before changing saved settings.
+
+    At most three additional construction attempts wait for a retiring listener
+    to release its port. Persistent failures retain the existing bounded,
+    reported recovery; unrelated errors do not incur these waits.
+    """
     install_rns_panic_containment()
     sweep_orphaned_ratchet_files(config_dir)
     try:
@@ -785,7 +816,9 @@ def create_reticulum_with_recovery(
 
     last_exc: Exception | None = None
     all_disabled: list[str] = []
-    for attempt in range(max_attempts):
+    attempt = 0
+    bind_retries = 0
+    while attempt < max_attempts:
         try:
             with _capture_rns_error_logs():
                 instance = construct()
@@ -796,7 +829,20 @@ def create_reticulum_with_recovery(
             # A failed init leaves the Reticulum singleton, Transport
             # workers, and bound sockets behind. Clear them or the retry
             # dies instantly on "Attempt to reinitialise Reticulum".
+            transient_bind = _is_transient_bind_error(exc)
             reset_rns_runtime_state()
+            if transient_bind and bind_retries < len(_TRANSIENT_BIND_RETRY_DELAYS):
+                delay = _TRANSIENT_BIND_RETRY_DELAYS[bind_retries]
+                bind_retries += 1
+                logger.warning(
+                    "Reticulum listener port is still busy; retrying in %.2fs "
+                    "without changing saved interfaces (%s/%s)",
+                    delay,
+                    bind_retries,
+                    len(_TRANSIENT_BIND_RETRY_DELAYS),
+                )
+                time.sleep(delay)
+                continue
             disabled = apply_startup_recovery_step(
                 config_path,
                 exc,
@@ -812,6 +858,7 @@ def create_reticulum_with_recovery(
                 f"Error: {exc}",
                 flush=True,
             )
+            attempt += 1
     if last_exc is None:
         raise RuntimeError("Reticulum init failed")
     raise last_exc
