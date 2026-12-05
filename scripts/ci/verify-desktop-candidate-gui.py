@@ -78,6 +78,12 @@ def desktop_port():
     return 9338
 
 
+def preload_source_digest(path):
+    # Match the generated LF file in the frozen package, while permitting Git's
+    # Windows checkout conversion. Never normalize observed runtime source.
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
 def graphical_smoke(backend, output, version):
     backend_result = backend_smoke(backend, output, version)
     executable = desktop_executable(backend)
@@ -188,11 +194,8 @@ def graphical_smoke(backend, output, version):
                     raise ValueError("Live desktop observation failed")
                 security = observed["renderer_security_observation"]
                 expected_preload = HERE.parents[1] / "electron/preload.bundle.js"
-                if (
-                    security.get("original_preload_sha256")
-                    != hashlib.file_digest(
-                        expected_preload.open("rb"), "sha256"
-                    ).hexdigest()
+                if security.get("original_preload_sha256") != preload_source_digest(
+                    expected_preload
                 ):
                     raise ValueError(
                         "The security observation used a different preload source"

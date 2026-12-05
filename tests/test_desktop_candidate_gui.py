@@ -94,3 +94,21 @@ def test_desktop_port_accepts_a_closed_owned_listener():
             accepted.close()
             assert client.recv(1) == b""
     assert module.desktop_port() == 9338
+
+
+def test_preload_hash_matches_checkout_newlines_without_changing_files(tmp_path):
+    generated = tmp_path / "generated.js"
+    checkout = tmp_path / "checkout.js"
+    original = b"// original preload\nreturn process.versions.electron;\n"
+    converted = original.replace(b"\n", b"\r\n")
+    generated.write_bytes(original)
+    checkout.write_bytes(converted)
+    assert module.preload_source_digest(generated) == module.preload_source_digest(
+        checkout
+    )
+    assert generated.read_bytes() == original
+    assert checkout.read_bytes() == converted
+    checkout.write_bytes(converted.replace(b"versions.electron", b"versions.node"))
+    assert module.preload_source_digest(generated) != module.preload_source_digest(
+        checkout
+    )
