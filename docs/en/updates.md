@@ -10,13 +10,16 @@ anything inside.
 
 Stable Android builds with platform feed support check the [android-stable signed feed](https://github.com/HK1200/Meshchat-neXt/releases/download/android-stable/latest.rsm) and the [shared signed feed](https://github.com/HK1200/Meshchat-neXt/releases/latest/download/latest.rsm). They offer the newest verified APK compatible with the device. Windows uses the shared feed and Linux uses [linux-stable](https://github.com/HK1200/Meshchat-neXt/releases/download/linux-stable/latest.rsm). Older Android builds only know the shared feed and need one upgrade to gain platform feed support.
 
-To publish an Android hotfix, publish the signed APKs to a versioned Android release. Put its signed `latest.rsm` on the `android-stable` release. The manifest's tag must name the versioned release that hosts the APKs. Check the manifest signature and verify every APK's hash and size before replacing the pointer.
+HK1200 releases advance Android, Windows, macOS and Linux together with one neXt version number. The `android-stable` and `linux-stable` channels are platform-specific pointers to that same versioned release, not separate hotfix versions. Each signed manifest names the release hosting its packages. Publishing source alone does not update installed apps; the verified packages and their signed feed pointers must also be published.
 
-The Windows 0.1.5 executables are unsigned for Authenticode. Their signed-feed entries authenticate package size and SHA-256; source integrity signatures and update-feed signatures do not substitute for Windows executable signing. Back up your profile before installing an update and keep OS protections enabled.
+The current Windows executables are unsigned for Authenticode. Their signed-feed entries authenticate package size and SHA-256; source integrity signatures and update-feed signatures do not substitute for Windows executable signing. Back up your profile before installing an update and keep OS protections enabled.
 
 ## Channels
 
-Updates follow the channel baked into your build:
+HK1200 stable releases use the GitHub feeds above. Other distributions may
+configure a different signed endpoint. The following CDN paths describe that
+configuration, not a second HK1200 download source. Updates follow the channel
+baked into your build:
 
 - `stable` builds track `release/` on the CDN.
 - `beta` builds track `beta/`.
@@ -26,7 +29,7 @@ Updates follow the channel baked into your build:
 
 ## Automatic check
 
-In Settings, under the Maintenance tab, open **Updates** and press
+Open **Settings → App features → Updates** and press
 **Check for updates**. The app fetches
 `<cdn>/<track>/latest.rsm`, verifies the signature and signer hash,
 compares versions, and lists the artifacts that match your platform and
@@ -42,18 +45,25 @@ a **Restart to apply** button: the desktop shell re-hashes the staged
 file once more, swaps it over the running image (keeping the previous
 image as a `.bak` rollback copy), and relaunches.
 
-For packages the app cannot apply itself (deb, rpm, flatpak, wheel, pyz,
-APK), the staged file is verified and left ready with install
-instructions. Use **Show file** to open its folder.
+On Android, **Install update** opens Android’s installer after the APK has been
+verified. Allow installation from neXt if Android asks, then confirm **Update**.
+Android approval is required; canceling leaves the existing installation intact.
+Play-distributed installs use Google Play for updates.
+
+For desktop packages the app cannot apply itself (DEB, RPM, Flatpak, wheel or
+zipapp), the verified file stays ready with installation instructions. Use
+**Show file** to open its folder. Close neXt and apply the package with its normal
+installer. Keep the existing app data directory; an update does not require
+uninstalling or deleting an identity.
 
 ## Ubuntu 26.04 desktop launch
 
 For a normal desktop launch on stock Ubuntu 26.04, install the verified
 `.deb` for your architecture and open **Meshchat neXt** from the app menu.
-On x86-64, for example:
+For the coordinated 0.1.44 release on x86-64:
 
 ```sh
-sudo apt install ./MeshchatNext-v0.1.14-linux-amd64.deb
+sudo apt install ./MeshchatNext-v0.1.44-linux-amd64.deb
 ```
 
 Ubuntu's default AppArmor policy restricts the unprivileged namespaces

@@ -31,11 +31,11 @@ Network visualiser offers separate Reticulum and MeshCore views. They describe t
 
 ## Install and use neXt on Linux
 
-The Linux desktop build brings the independent Reticulum, MeshCore and SIP services to 64-bit Intel/AMD computers. The initial supported target is Linux Mint 22 or Ubuntu 24.04 and newer; an Android x86_64 APK is not a Linux package.
+The Linux desktop build brings the independent Reticulum, MeshCore and SIP services to 64-bit Intel/AMD and ARM64 computers. Choose a package matching both your processor and distribution. An Android APK is not a Linux package.
 
 ### How to
 
-1. Download the Linux amd64 .deb for your system package installer, or the x86_64 .AppImage for a portable application. Keep the checksum file from the same release. ARM Linux, 32-bit Linux and other distributions are not covered by this initial build.
+1. Download the matching amd64 or arm64 .deb for Mint/Ubuntu, or the x86_64 or arm64 .AppImage for a portable application. The release also supplies x86_64 RPM, Flatpak and Alpine packages. Keep the checksum file from the same release. The Alpine .apk is a Linux package, not an Android installer; no 32-bit Linux package is provided.
 2. For the .deb, open it with your system package installer and approve installation. Launch Meshchat neXt from the application menu. For AppImage, save it in a writable folder you own, allow running it as a program in file properties, then open it. Do not run neXt as root or disable its sandbox.
 3. Close the other desktop copy before starting a replacement. Back up your existing identity and messages first. Keep the same data folder to retain your setup; Android backups and other apps may cover only supported fields, not complete history.
 4. Choose the services you want in first-start setup. Reticulum internet TCP offers rmap.world:4343; MeshCore needs its own companion. RNode and MeshCore may run together through separate connections. Close other apps holding the same USB port or Bluetooth device.
@@ -45,8 +45,8 @@ The Linux desktop build brings the independent Reticulum, MeshCore and SIP servi
 
 ### Keep in mind
 
-- The initial native package requires GLIBC 2.38 or newer. Mint 22 / Ubuntu 24.04 are the tested baseline; other desktop environments and distributions still need their own checks.
-- Keep the normal application sandbox enabled. If AppImage cannot mount, install your distribution’s compatible FUSE support, or launch with APPIMAGE_EXTRACT_AND_RUN=1. A sandbox error should be diagnosed; --no-sandbox is not the installation procedure.
+- Debian and AppImage packages require GLIBC 2.38 or newer. Mint 22 / Ubuntu 24.04 are the baseline. Ubuntu 26.04 amd64 passed installed DEB and scoped AppImage desktop checks with Chromium sandboxing enabled; this does not qualify every ARM64 board or desktop environment.
+- On Ubuntu 26.04, prefer the matching .deb. A portable AppImage needs the documented protected installation path and scoped AppArmor setup; stock double-click is not qualified. Keep Chromium sandboxing enabled. APPIMAGE_EXTRACT_AND_RUN=1 addresses mounting only; it does not resolve Ubuntu’s namespace restriction. See [Linux setup](../en/platform-guides/linux-desktop.md) and [updates](../en/updates.md).
 - Radio GPS position telemetry and the computer’s own GPS are separate. Optional automatic team sharing uses an explicitly configured localhost GPSD receiver with fresh time/accuracy data and your consent. A T1000-E position alone does not verify that GPSD sharing works.
 
 ## Update a Linux installation
