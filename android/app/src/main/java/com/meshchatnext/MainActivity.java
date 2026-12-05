@@ -126,6 +126,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean startupNavigationInFlight = false;
     private int startupNavigationGeneration = 0;
     private boolean backendFailed = false;
+    private boolean activityResumedForService = false;
     private int meshchatServerStartAttempts = 0;
     private int connectionAttempts = 0;
     private String pendingIntentUri = null;
@@ -663,19 +664,18 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
-    protected void onStart() {
-        super.onStart();
-        stopService(new Intent(this, MeshChatForegroundService.class));
-    }
-
-    @Override
     protected void onResume() {
         super.onResume();
+        activityResumedForService = true;
+        // Establish the connection service while this Activity is visible.
+        // Android can reject a new foreground service by the time onStop runs.
+        ensureConnectionServiceWhileVisible();
         AndroidNotificationBridge.setConversationUiForeground(true);
     }
 
     @Override
     protected void onPause() {
+        activityResumedForService = false;
         AndroidNotificationBridge.setConversationUiForeground(false);
         super.onPause();
     }
@@ -685,10 +685,19 @@ public class MainActivity extends AppCompatActivity {
         if (isClearClipboardOnBackgroundEnabled()) {
             clearPrimaryClipboard();
         }
-        if (!isFinishing() && !backendFailed) {
-            ContextCompat.startForegroundService(this, new Intent(this, MeshChatForegroundService.class));
-        }
         super.onStop();
+    }
+
+    private void ensureConnectionServiceWhileVisible() {
+        if (!activityResumedForService || isFinishing() || backendFailed) return;
+        try {
+            ContextCompat.startForegroundService(this, new Intent(this, MeshChatForegroundService.class));
+        } catch (IllegalStateException | SecurityException unavailable) {
+            // A visibility/permission transition can race an Activity callback.
+            // Keep the UI alive; the next onResume retries from a visible state.
+            android.util.Log.w("Meshchat neXt", "Connection service start deferred ("
+                + unavailable.getClass().getSimpleName() + ")");
+        }
     }
 
     @Override
@@ -984,6 +993,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void startMeshChatServer() {
+        // A visible Retry must restore service protection as well as Python.
+        ensureConnectionServiceWhileVisible();
         new Thread(() -> {
             try {
                 Python py = Python.getInstance();
@@ -1040,6 +1051,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void restartAppForBackendChange() {
+        stopService(new Intent(this, MeshChatForegroundService.class));
         Intent intent = getPackageManager().getLaunchIntentForPackage(getPackageName());
         if (intent != null) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
@@ -1498,7 +1510,9 @@ public class MainActivity extends AppCompatActivity {
             attachmentPcmRecorder.cancel();
             attachmentPcmRecorder = null;
         }
-        stopService(new Intent(this, MeshChatForegroundService.class));
+        // Recreating or dismissing the UI must not stop message reception.
+        // Explicit Exit/restart paths stop their service before ending the process.
+        if (backendFailed) stopService(new Intent(this, MeshChatForegroundService.class));
         super.onDestroy();
         mainHandler.removeCallbacksAndMessages(null);
         if (pendingWebPermissionRequest != null) {
@@ -1829,6 +1843,7 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public void exitApp() {
             activity.runOnUiThread(() -> {
+                activity.stopService(new Intent(activity, MeshChatForegroundService.class));
                 activity.finishAffinity();
                 android.os.Process.killProcess(android.os.Process.myPid());
             });
@@ -2749,6 +2764,7 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public void restartApp() {
             activity.runOnUiThread(() -> {
+                activity.stopService(new Intent(activity, MeshChatForegroundService.class));
                 activity.finishAffinity();
                 android.os.Process.killProcess(android.os.Process.myPid());
             });

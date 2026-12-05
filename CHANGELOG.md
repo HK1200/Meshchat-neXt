@@ -1,6 +1,13 @@
 # Meshchat neXt changelog
 
-## 0.1.42
+## 0.1.43
+
+- Start Android’s connection service while the app is visible and keep it running when the screen turns off or Android recreates the screen. This prevents the background-start exception that could terminate the Play build when leaving the app.
+- Keep explicit Exit and restart controls effective, and retry a deferred service start when the app next becomes visible.
+- Exercise the real screen-off handoff on Android 16 with the Play target SDK before granting any optional battery exemption.
+- Include the Relay Chat reconnect, Android startup and scheduled-announce repairs, DOMPurify 3.5.0 and Vue I18n 11.4.25 from the unpublished candidates. Android, Windows, macOS and Linux share version 0.1.43 and keep their existing signing and updater identities.
+
+## 0.1.42 (unpublished candidate)
 
 - Keep a Relay Chat post in progress for up to 30 seconds when an existing room connection briefly drops. Wait for the room to rejoin before retrying a post rejected before transmission, and cancel the wait if the room or service is stopped. Commands, rate limits and uncertain sends retain their existing handling.
 - Ignore packets from retired room links so an old session cannot mark its replacement as connected.

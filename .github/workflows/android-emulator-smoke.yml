@@ -24,13 +24,13 @@ on:
                 description: Android API level for the emulator AVD
                 required: true
                 type: string
-                default: "30"
+                default: "36"
 
 permissions:
     contents: read
 
 concurrency:
-    group: android-emulator-smoke-${{ github.ref }}-${{ github.event.inputs.api_level || '30' }}
+    group: android-emulator-smoke-${{ github.ref }}-${{ github.event.inputs.api_level || '36' }}
     cancel-in-progress: true
 
 env:
@@ -120,7 +120,7 @@ jobs:
             python_version: "3.11"
 
     smoke:
-        name: Emulator smoke (API ${{ github.event.inputs.api_level || '30' }})
+        name: Emulator smoke (API ${{ github.event.inputs.api_level || '36' }})
         runs-on: ubuntu-latest
         needs: frontend
         timeout-minutes: 120
@@ -131,7 +131,7 @@ jobs:
                 shell: bash
         env:
             FRONTEND_ARTIFACT_NAME: ${{ needs.frontend.outputs.artifact_name }}
-            API_LEVEL: ${{ github.event.inputs.api_level || '30' }}
+            API_LEVEL: ${{ github.event.inputs.api_level || '36' }}
         steps:
             - name: Harden runner
               uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -259,13 +259,13 @@ jobs:
                       exit 1
                   fi
 
-            - name: Build x86_64 debug APK
+            - name: Build Play-target x86_64 debug APK
               working-directory: android
               env:
                   MESHCHATNEXT_ABIS: x86_64
               run: |
                   chmod +x gradlew
-                  ./gradlew --no-daemon -PmeshchatnextAbis=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest
+                  ./gradlew --no-daemon -PgooglePlay=true -PmeshchatnextAbis=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest
 
             - name: Audit every nested native payload and 16 KB layout
               run: python scripts/android/verify-native-apk.py android/app/build/outputs/apk/debug/app-debug.apk --abis x86_64 --layout-only --report temp-tests/android-native-layout-smoke.json
@@ -306,6 +306,8 @@ jobs:
                       python3 scripts/ci/prepare-test-webview.py --serial "$(adb get-serialno)"
                       # Isolate document fixtures and restore normal launch after instrumentation.
                       bash scripts/ci/android-startup-navigation-tests.sh "$(ls -1 android/app/build/outputs/apk/debug/*.apk | head -n 1)" android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+                      # Exercise Home, screen-off and Activity destruction before any battery grant.
+                      python3 scripts/android/test-foreground-lifecycle.py --serial "$(adb get-serialno)" --report temp-tests/android-foreground-lifecycle/proof.json
                       # Match the existing Permission checkup's background-battery grant.
                       # The fixture records and restores only this emulator app's policy.
                       python3 scripts/android/test-background-recovery.py --serial "$(adb get-serialno)" --grant-background-battery-access --report temp-tests/android-background-recovery/proof.json
@@ -318,6 +320,7 @@ jobs:
                   name: android-background-recovery-${{ github.run_id }}
                   path: |
                       temp-tests/android-background-recovery/
+                      temp-tests/android-foreground-lifecycle/
                       temp-tests/android-native-layout-smoke.json
                       temp-tests/android-startup-navigation/
                       temp-tests/android-webview/proof.json

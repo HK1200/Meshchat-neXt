@@ -9,6 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 _REPO = Path(__file__).resolve().parents[1]
@@ -56,6 +57,8 @@ def test_workflow_references_smoke_script():
     startup_script = _REPO / "scripts/ci/android-startup-navigation-tests.sh"
     subprocess.run(["bash", "-n", str(startup_script)], check=True)  # nosec: BAN-B607
     assert "scripts/android/test-background-recovery.py" in smoke_script
+    assert "scripts/android/test-foreground-lifecycle.py" in smoke_script
+    assert "-PgooglePlay=true" in workflow
     assert "set -euo pipefail" not in smoke_script
     subprocess.run(["bash", "-n"], input=smoke_script, text=True, check=True)
     assert "adb forward" in _SCRIPT.read_text(encoding="utf-8")
@@ -128,4 +131,35 @@ def test_background_recovery_refuses_physical_device_before_invoking_adb(tmp_pat
     )
     assert result.returncode == 2
     assert "Only an explicitly selected emulator is permitted" in result.stderr
+    assert not (tmp_path / "must-not-exist.json").exists()
+
+
+@pytest.mark.parametrize(
+    "serial,extra",
+    [
+        ("192.168.0.33:41865", []),
+        ("emulator-invalid", []),
+        ("emulator-5592", ["--host-port", "1"]),
+    ],
+)
+def test_foreground_lifecycle_rejects_unsafe_targets_before_adb(
+    tmp_path, serial, extra
+):
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(_REPO / "scripts/android/test-foreground-lifecycle.py"),
+            "--serial",
+            serial,
+            "--adb",
+            str(tmp_path / "must-not-run-adb"),
+            "--report",
+            str(tmp_path / "must-not-exist.json"),
+            *extra,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 2
     assert not (tmp_path / "must-not-exist.json").exists()
