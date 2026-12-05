@@ -1,0 +1,70 @@
+name: Exact desktop candidate windows
+on:
+    workflow_dispatch:
+        inputs:
+            candidate_run:
+                description: Successful immutable staged application build run
+                type: string
+                required: true
+            candidate_source:
+                description: Full source SHA of the staged release tag
+                type: string
+                required: true
+            candidate_tag:
+                description: Stable version tag to verify without rebuilding or publishing
+                type: string
+                required: true
+permissions:
+    contents: read
+    actions: read
+jobs:
+    runtime:
+        name: Rendered desktop (${{ matrix.target }})
+        timeout-minutes: 15
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - target: windows
+                      os: windows-latest
+                    - target: mac-arm64
+                      os: macos-26
+                    - target: mac-x64
+                      os: macos-26-intel
+        runs-on: ${{ matrix.os }}
+        steps:
+            - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+              with:
+                  python-version: "3.11"
+            - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
+              with:
+                  node-version: "24"
+            - name: Render the unchanged desktop app and verify two restarts
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  CANDIDATE_RUN: ${{ inputs.candidate_run }}
+                  CANDIDATE_SOURCE: ${{ inputs.candidate_source }}
+                  CANDIDATE_TAG: ${{ inputs.candidate_tag }}
+                  CANDIDATE_TARGET: ${{ matrix.target }}
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  python scripts/ci/verify-desktop-candidate-gui.py \
+                    --run "$CANDIDATE_RUN" --source "$CANDIDATE_SOURCE" \
+                    --tag "$CANDIDATE_TAG" --target "$CANDIDATE_TARGET" \
+                    --output temp-tests/desktop-candidate
+            - name: Retain startup logs and exact original artifact proof
+              if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              with:
+                  name: desktop-candidate-GUI-${{ matrix.target }}-${{ github.run_attempt }}
+                  path: |
+                      temp-tests/desktop-candidate/proof.json
+                      temp-tests/desktop-candidate/*.log
+                      temp-tests/desktop-candidate/actual-desktop-window-*.png
+                      temp-tests/desktop-candidate/actual-desktop-window-*.json
+                  if-no-files-found: error
+                  retention-days: 14

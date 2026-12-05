@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: 0BSD
+"""Reuse immutable artifact guards, then render the actual desktop app twice."""
+
+import hashlib
+import http.cookiejar
+import importlib.util
+import json
+import os
+import plistlib
+import socket
+import subprocess
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location(
+    "exact_candidate", HERE / "verify-desktop-candidate-runtime.py"
+)
+base = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(base)
+backend_smoke = base.smoke
+
+
+def desktop_executable(backend):
+    for parent in backend.parents:
+        if parent.suffix == ".app":
+            info = plistlib.loads((parent / "Contents/Info.plist").read_bytes())
+            name = info["CFBundleExecutable"]
+            if (
+                not isinstance(name, str)
+                or Path(name).name != name
+                or name in {".", ".."}
+            ):
+                raise ValueError("Unsafe packaged Mac executable name")
+            executable = parent / "Contents/MacOS" / name
+            if not executable.is_file():
+                raise ValueError("Packaged Mac desktop executable missing")
+            return executable
+        if (parent / "resources/app.asar").is_file():
+            candidates = [
+                p
+                for p in parent.glob("*.exe")
+                if p.name.lower() not in {"crashpad_handler.exe", "elevate.exe"}
+            ]
+            if len(candidates) != 1:
+                raise ValueError("Ambiguous packaged Windows desktop executable")
+            return candidates[0]
+    raise ValueError("The original package has no desktop shell")
+
+
+def unused_port():
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        return listener.getsockname()[1]
+
+
+def graphical_smoke(backend, output, version):
+    backend_result = backend_smoke(backend, output, version)
+    executable = desktop_executable(backend)
+    profile = output / "isolated-profile"
+    identity = profile / "storage/identity"
+    original_identity = hashlib.file_digest(identity.open("rb"), "sha256").hexdigest()
+    rounds = []
+    environment = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith("MESHCHAT_")
+    }
+    environment.update(
+        MESHCHAT_STORAGE_DIR=str(profile / "storage"),
+        MESHCHAT_RETICULUM_CONFIG_DIR=str(profile / ".reticulum"),
+        XDG_CONFIG_HOME=str(output / "isolated-desktop-config"),
+    )
+    for attempt in range(2):
+        port, debug_port = unused_port(), unused_port()
+        while port == debug_port:
+            debug_port = unused_port()
+        origin = f"http://127.0.0.1:{port}"
+
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *args, **kwargs):
+                raise ValueError("The isolated app must not redirect requests")
+
+        client = urllib.request.build_opener(
+            NoRedirect(),
+            urllib.request.ProxyHandler({}),
+            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),
+        )
+
+        def get(path, *, _client=client, _origin=origin):
+            with _client.open(_origin + path, timeout=4) as response:
+                return json.loads(response.read(4 * 1024 * 1024))
+
+        command = [
+            str(executable),
+            "--no-https",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--data-dir",
+            str(profile),
+            "--user-data-dir=" + str(output / "isolated-electron-data"),
+            "--remote-debugging-address=127.0.0.1",
+            "--remote-debugging-port=" + str(debug_port),
+        ]
+        if any(
+            "--no-sandbox" in arg or "--disable-gpu-sandbox" in arg for arg in command
+        ):
+            raise ValueError("Sandbox-disabling flags are forbidden")
+        with (output / f"desktop-start-{attempt}.log").open("wb") as log:
+            process = subprocess.Popen(
+                command,
+                cwd=executable.parent,
+                env=environment,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=os.name != "nt",
+            )
+            try:
+                deadline = time.monotonic() + 120
+                while time.monotonic() < deadline:
+                    if process.poll() is not None:
+                        raise RuntimeError(
+                            "The packaged desktop shell exited before readiness"
+                        )
+                    try:
+                        status = get("/api/v1/status")
+                        if status.get("ui_ready") and status.get("network_ready"):
+                            break
+                    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
+                        pass
+                    time.sleep(0.5)
+                else:
+                    raise TimeoutError("The actual desktop app did not become ready")
+                if status["version"] != version or not status.get("is_loopback_bind"):
+                    raise ValueError("Wrong desktop runtime or listening address")
+                if get("/api/v1/reticulum/interfaces")["interfaces"]:
+                    raise ValueError(
+                        "The graphical fixture configured a public mesh interface"
+                    )
+                screenshot = output / f"actual-desktop-window-{attempt}.png"
+                report = output / f"actual-desktop-window-{attempt}.json"
+                subprocess.run(
+                    [
+                        base.program("node"),
+                        str(HERE / "capture-desktop-window.mjs"),
+                        str(debug_port),
+                        origin,
+                        str(screenshot),
+                        str(report),
+                    ],
+                    check=True,
+                    timeout=110,
+                )
+                observed = json.loads(report.read_text())
+                if (
+                    not observed["ok"]
+                    or not observed["actual_live_page"]
+                    or observed["sandbox_disabled"]
+                    or not observed["sandboxed_preload_verified"]
+                ):
+                    raise ValueError("Live desktop observation failed")
+                config = get("/api/v1/config")["config"]
+                if (
+                    config["display_name"] != "Offline candidate profile"
+                    or config["auto_announce_enabled"]
+                ):
+                    raise ValueError(
+                        "The graphical restart changed saved test settings"
+                    )
+                if (
+                    hashlib.file_digest(identity.open("rb"), "sha256").hexdigest()
+                    != original_identity
+                ):
+                    raise ValueError(
+                        "The graphical restart changed the Reticulum identity"
+                    )
+                rounds.append(
+                    {
+                        "actual_window_captured": True,
+                        "screenshot": screenshot.name,
+                        "screenshot_sha256": observed["screenshot_sha256"],
+                        "identity_and_settings_preserved": True,
+                        "actual_live_page_snapshot": observed["snapshot"],
+                        "sandbox_disabled": False,
+                        "sandboxed_preload_verified": observed[
+                            "sandboxed_preload_verified"
+                        ],
+                    }
+                )
+            finally:
+                base.stop_owned(process)
+                closed = False
+                for _ in range(20):
+                    try:
+                        get("/api/v1/status")
+                    except (OSError, ValueError):
+                        closed = True
+                        break
+                    time.sleep(0.5)
+                if not closed:
+                    raise RuntimeError(
+                        "The owned desktop backend did not close before restart"
+                    )
+    return {
+        "passed": True,
+        "backend": backend_result,
+        "graphical_rounds": rounds,
+        "graphical_test": True,
+        "acoustic_test": False,
+        "synthetic_profile_only": True,
+        "desktop_executable_sha256": hashlib.file_digest(
+            executable.open("rb"), "sha256"
+        ).hexdigest(),
+        "public_mesh_interfaces_configured": False,
+        "regular_apps_touched": False,
+        "actual_screenshot_review_pending": True,
+        "harness_source": os.environ.get("GITHUB_SHA"),
+        "harness_file_sha256": {
+            name: hashlib.file_digest((HERE / name).open("rb"), "sha256").hexdigest()
+            for name in [
+                "verify-desktop-candidate-gui.py",
+                "capture-desktop-window.mjs",
+                "verify-desktop-candidate-runtime.py",
+            ]
+        },
+    }
+
+
+base.smoke = graphical_smoke
+if __name__ == "__main__":
+    base.main()

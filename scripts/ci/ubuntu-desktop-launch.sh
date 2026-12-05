@@ -71,7 +71,7 @@ if [[ "$target" == *.AppImage ]]; then
     install -m 0755 "$target" "$profile/launch/${target##*/}"
 fi
 
-timeout 150 dbus-run-session -- xvfb-run -a -s "-screen 0 1024x768x24" bash -s -- "$target" "$profile" <<'DISPLAY'
+timeout 150 dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1000x24" bash -s -- "$target" "$profile" <<'DISPLAY'
 set -euo pipefail
 target="$1"
 profile="$2"
@@ -96,6 +96,16 @@ for attempt in {1..55}; do
             if ! tr '\0' '\n' < "/proc/$pid/cmdline" | grep -qx -- '--no-sandbox' &&
                 grep -Eq '^Seccomp:[[:space:]]+2$' "/proc/$pid/status"; then
                 echo "Desktop launch reached Reticulum readiness with a seccomp-filtered Chromium renderer."
+                window="$(xdotool search --onlyvisible --class 'meshchat-next|com.meshchatnext.app|Meshchat' | head -1 || true)"
+                if [[ -z "$window" ]]; then
+                    echo "No actual application window is visible."
+                    exit 1
+                fi
+                xdotool windowmove "$window" 0 0 windowsize "$window" 1500 850 windowraise "$window" windowfocus "$window"
+                sleep 3
+                label="$(basename "$target" | tr -cd 'A-Za-z0-9._-')"
+                scrot "$PWD/ubuntu-launch-ready-$label.png"
+                echo "Captured the actual application window after renderer readiness; inspect the retained image."
                 exit 0
             fi
         done

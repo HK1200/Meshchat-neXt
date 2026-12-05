@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: 0BSD
+"""The GUI proof must choose the packaged desktop shell, never another executable."""
+
+import importlib.util
+import plistlib
+from pathlib import Path
+
+import pytest
+
+SCRIPT = (
+    Path(__file__).resolve().parents[1] / "scripts/ci/verify-desktop-candidate-gui.py"
+)
+spec = importlib.util.spec_from_file_location("desktop_gui", SCRIPT)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+
+def test_windows_shell_is_distinct_from_frozen_backend(tmp_path):
+    root = tmp_path / "unpacked"
+    backend = root / "resources/backend/MeshchatNext.exe"
+    backend.parent.mkdir(parents=True)
+    backend.touch()
+    (root / "resources/app.asar").touch()
+    desktop = root / "Meshchat neXt.exe"
+    desktop.touch()
+    (root / "crashpad_handler.exe").touch()
+    assert module.desktop_executable(backend) == desktop
+
+
+def test_ambiguous_windows_shell_is_not_executed(tmp_path):
+    backend = tmp_path / "resources/backend/MeshchatNext.exe"
+    backend.parent.mkdir(parents=True)
+    (tmp_path / "resources/app.asar").touch()
+    (tmp_path / "first.exe").touch()
+    (tmp_path / "second.exe").touch()
+    with pytest.raises(ValueError, match="Ambiguous"):
+        module.desktop_executable(backend)
+
+
+@pytest.mark.parametrize("name", ["../outside", "/usr/bin/other", ".."])
+def test_mac_bundle_cannot_select_an_outside_executable(tmp_path, name):
+    app = tmp_path / "Meshchat neXt.app"
+    backend = app / "Contents/Resources/backend/MeshchatNext"
+    backend.parent.mkdir(parents=True)
+    (app / "Contents/Info.plist").write_bytes(
+        plistlib.dumps({"CFBundleExecutable": name})
+    )
+    with pytest.raises(ValueError, match="Unsafe"):
+        module.desktop_executable(backend)
+
+
+def test_mac_shell_is_read_from_original_bundle_info(tmp_path):
+    app = tmp_path / "Meshchat neXt.app"
+    backend = app / "Contents/Resources/backend/MeshchatNext"
+    backend.parent.mkdir(parents=True)
+    desktop = app / "Contents/MacOS/Meshchat neXt"
+    desktop.parent.mkdir(parents=True)
+    desktop.touch()
+    (app / "Contents/Info.plist").write_bytes(
+        plistlib.dumps({"CFBundleExecutable": desktop.name})
+    )
+    assert module.desktop_executable(backend) == desktop
+
+
+def test_backend_without_a_desktop_bundle_is_not_a_gui_pass(tmp_path):
+    with pytest.raises(ValueError, match="no desktop shell"):
+        module.desktop_executable(tmp_path / "MeshchatNext")
