@@ -123,14 +123,21 @@ describe("CallOverlay.vue", () => {
     });
 
     it("shows duration timer for active calls", () => {
-        const wrapper = mountCallOverlay({
-            activeCall: {
-                ...defaultProps.activeCall,
-                call_start_time: Math.floor(Date.now() / 1000) - 75, // 1:15 ago
-            },
-        });
-        // 01:15 should be present
-        expect(wrapper.text()).toContain("01:15");
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2026-12-05T12:00:00.000Z"));
+        let wrapper;
+        try {
+            wrapper = mountCallOverlay({
+                activeCall: {
+                    ...defaultProps.activeCall,
+                    call_start_time: Math.floor(Date.now() / 1000) - 75,
+                },
+            });
+            expect(wrapper.text()).toContain("01:15");
+        } finally {
+            wrapper?.unmount();
+            vi.useRealTimers();
+        }
     });
 
     it("handles extremely long names in the overlay", () => {
