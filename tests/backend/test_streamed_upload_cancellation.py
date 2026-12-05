@@ -35,7 +35,7 @@ async def test_cancel_waits_for_current_write_before_closing_and_unlinking(
 ):
     target = tmp_path / "inflight.bin"
     entered, release = threading.Event(), threading.Event()
-    captured = {"fd": None, "closed_while_writing": False}
+    captured = {"fd": None, "handle": None, "closed_while_writing": False}
     original_open, original_fdopen = os.open, os.fdopen
 
     def open_file(path, *args, **kwargs):
@@ -64,7 +64,10 @@ async def test_cancel_waits_for_current_write_before_closing_and_unlinking(
 
     def fdopen(descriptor, *args, **kwargs):
         handle = original_fdopen(descriptor, *args, **kwargs)
-        return Handle(handle) if descriptor == captured["fd"] else handle
+        if descriptor == captured["fd"]:
+            captured["handle"] = handle
+            return Handle(handle)
+        return handle
 
     monkeypatch.setattr(uploads.os, "open", open_file)
     monkeypatch.setattr(uploads.os, "fdopen", fdopen)
@@ -86,5 +89,8 @@ async def test_cancel_waits_for_current_write_before_closing_and_unlinking(
             await task
     assert not captured["closed_while_writing"]
     assert not target.exists()
-    with pytest.raises(OSError):
-        os.fstat(captured["fd"])
+    # Background workers can reuse a closed descriptor number immediately.
+    # Check the exact file object instead of an unrelated reused descriptor.
+    assert captured["handle"].closed
+    with pytest.raises(ValueError, match="closed file"):
+        captured["handle"].fileno()
