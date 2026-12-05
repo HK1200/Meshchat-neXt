@@ -79,7 +79,14 @@ extracted directory as root at a fixed path such as
 attached to exactly `/opt/meshchat-next-appimage/meshchat-next`. Launch the
 installed `AppRun` from a desktop entry. Keep the directory root-owned and
 protected from writes by ordinary users. Use an exact attachment path for
-the installed executable. [Ubuntu AppArmor profile example](https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions)
+the installed executable.
+
+That protected installation cannot use the normal writable-AppImage replacement
+step. Download and verify the new package, quit neXt, and repeat the same
+administrator-managed installation at the existing protected path. Preserve the
+scoped AppArmor profile and your user profile folders. Do not make `/opt` or the
+installed application writable by everyone to enable automatic replacement.
+Using the DEB and the system package installer is the simpler update path here. [Ubuntu AppArmor profile example](https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions)
 
 ## Manual update files
 
