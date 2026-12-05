@@ -66,7 +66,9 @@ def desktop_port():
     # The shipped shell intentionally trusts only its standard loopback port.
     # Refuse a competing listener instead of inspecting or stopping that app.
     with socket.socket() as probe:
-        probe.settimeout(1)
+        # Windows may defer a refused loopback connection for over one second.
+        # A timeout remains an error; never mistake a pending connection for free.
+        probe.settimeout(5)
         result = probe.connect_ex(("127.0.0.1", 9338))
     if result == 0:
         raise OSError(errno.EADDRINUSE, "A live app already owns the desktop port")
