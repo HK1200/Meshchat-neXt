@@ -3,6 +3,7 @@
 
 import importlib.util
 import plistlib
+import socket
 from pathlib import Path
 
 import pytest
@@ -53,6 +54,7 @@ def test_mac_shell_is_read_from_original_bundle_info(tmp_path):
     app = tmp_path / "Meshchat neXt.app"
     backend = app / "Contents/Resources/backend/MeshchatNext"
     backend.parent.mkdir(parents=True)
+    (app / "Contents/Resources/app.asar").touch()
     desktop = app / "Contents/MacOS/Meshchat neXt"
     desktop.parent.mkdir(parents=True)
     desktop.touch()
@@ -65,3 +67,15 @@ def test_mac_shell_is_read_from_original_bundle_info(tmp_path):
 def test_backend_without_a_desktop_bundle_is_not_a_gui_pass(tmp_path):
     with pytest.raises(ValueError, match="no desktop shell"):
         module.desktop_executable(tmp_path / "MeshchatNext")
+
+
+def test_desktop_port_refuses_a_competing_app_without_stopping_it():
+    with socket.socket() as occupied:
+        try:
+            occupied.bind(("127.0.0.1", 9338))
+        except OSError:
+            pytest.skip("The real desktop is using its normal port")
+        occupied.listen()
+        with pytest.raises(OSError):
+            module.desktop_port()
+        assert occupied.getsockname() == ("127.0.0.1", 9338)

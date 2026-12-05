@@ -25,7 +25,10 @@ backend_smoke = base.smoke
 
 
 def desktop_executable(backend):
-    for parent in backend.parents:
+    # macOS Contents also contains Resources/app.asar. Identify the enclosing
+    # bundle before applying the Windows resources/app.asar convention.
+    parents = list(backend.parents)
+    for parent in parents:
         if parent.suffix == ".app":
             info = plistlib.loads((parent / "Contents/Info.plist").read_bytes())
             name = info["CFBundleExecutable"]
@@ -39,6 +42,7 @@ def desktop_executable(backend):
             if not executable.is_file():
                 raise ValueError("Packaged Mac desktop executable missing")
             return executable
+    for parent in parents:
         if (parent / "resources/app.asar").is_file():
             candidates = [
                 p
@@ -55,6 +59,14 @@ def unused_port():
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         return listener.getsockname()[1]
+
+
+def desktop_port():
+    # The shipped shell intentionally trusts only its standard loopback port.
+    # Refuse a competing listener instead of inspecting or stopping that app.
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 9338))
+    return 9338
 
 
 def graphical_smoke(backend, output, version):
@@ -75,7 +87,7 @@ def graphical_smoke(backend, output, version):
         XDG_CONFIG_HOME=str(output / "isolated-desktop-config"),
     )
     for attempt in range(2):
-        port, debug_port = unused_port(), unused_port()
+        port, debug_port = desktop_port(), unused_port()
         while port == debug_port:
             debug_port = unused_port()
         origin = f"http://127.0.0.1:{port}"

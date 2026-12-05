@@ -11,6 +11,7 @@ if (expected.hostname !== "127.0.0.1" || expected.protocol !== "http:" || expect
     throw new Error("Only the private app origin is allowed");
 const deadline = Date.now() + 90000;
 let target;
+let lastInventory = [];
 while (Date.now() < deadline) {
     try {
         const response = await fetch(`http://127.0.0.1:${port}/json/list`, {
@@ -21,6 +22,7 @@ while (Date.now() < deadline) {
         if (!response.ok || text.length > 1024 * 1024) throw new Error("Invalid debugger inventory");
         const pages = JSON.parse(text);
         if (!Array.isArray(pages) || pages.length > 32) throw new Error("Unexpected debugger inventory");
+        lastInventory = pages.map((page) => ({ type: page.type, url: String(page.url).slice(0, 500) }));
         target = pages.find((page) => page.type === "page" && new URL(page.url).origin === expected.origin);
         if (target) break;
     } catch {
@@ -28,7 +30,22 @@ while (Date.now() < deadline) {
     }
     await new Promise((resolve) => setTimeout(resolve, 500));
 }
-if (!target) throw new Error("No live window opened the isolated backend");
+if (!target) {
+    await writeFile(
+        reportFile,
+        JSON.stringify(
+            {
+                ok: false,
+                error: "No live window opened the isolated backend",
+                expectedOrigin: expected.origin,
+                lastInventory,
+            },
+            null,
+            2
+        ) + "\n"
+    );
+    throw new Error("No live window opened the isolated backend");
+}
 const endpoint = new URL(target.webSocketDebuggerUrl);
 if (
     endpoint.protocol !== "ws:" ||
