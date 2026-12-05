@@ -130,7 +130,9 @@ jobs:
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
               with:
                   path: ./cache
-                  key: ${{ runner.os }}-bench-baseline-v2-${{ github.ref_name }}
+                  key: ${{ runner.os }}-bench-baseline-v2-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+                  # Keep restoring the existing v2 baseline; a unique key lets
+                  # successful runs save their updated rolling comparison.
                   restore-keys: |
                       ${{ runner.os }}-bench-baseline-v2-${{ github.ref_name }}
 
@@ -164,6 +166,10 @@ jobs:
                   if [ "${code}" != "0" ]; then
                       echo "::error::Benchmark gate reported actionable regressions (see summary)"
                   fi
+                  if [ -f bench_gate_summary.txt ]; then
+                      cat bench_gate_summary.txt
+                      cat bench_gate_summary.txt >> "$GITHUB_STEP_SUMMARY"
+                  fi
                   exit "${code}"
 
             - name: Update benchmark baseline cache
@@ -191,3 +197,16 @@ jobs:
                   fail-on-alert: false
                   comment-on-alert: false
                   summary-always: true
+
+            - name: Retain benchmark measurements and gate summary
+              if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: benchmark-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+                  path: |
+                      bench_results.json
+                      bench_results.txt
+                      bench_gate_summary.txt
+                      cache/benchmark-data.json
+                  if-no-files-found: ignore
+                  retention-days: 7
