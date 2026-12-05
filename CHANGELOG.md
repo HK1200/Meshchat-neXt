@@ -1,6 +1,12 @@
 # Meshchat neXt changelog
 
-## 0.1.41
+## 0.1.42
+
+- Keep a Relay Chat post in progress for up to 30 seconds when an existing room connection briefly drops. Wait for the room to rejoin before retrying a post rejected before transmission, and cancel the wait if the room or service is stopped. Commands, rate limits and uncertain sends retain their existing handling.
+- Ignore packets from retired room links so an old session cannot mark its replacement as connected.
+- Include the Android startup and listener-recovery repairs, DOMPurify 3.5.0, Vue I18n 11.4.25 and the frozen Android dependency inventory. Android, Windows, macOS and Linux share version 0.1.42 and retain their existing signing and updater identities.
+
+## 0.1.41 (unpublished candidate)
 
 - Retry temporarily occupied Reticulum listener ports before startup recovery changes a saved interface. Preserve the existing bounded recovery and warning for persistent failures.
 - Include the patched Vue I18n, packaging dependencies and Android notice-inventory repair from the unpublished 0.1.39/0.1.40 candidates. Keep DOMPurify at 3.5.0 and all upstream notices intact.

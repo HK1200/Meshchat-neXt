@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 
+import RNS
 from aiohttp import web
 
 from meshchatnext.src.backend.constants import API_V1_PREFIX
@@ -21,7 +23,10 @@ from meshchatnext.src.backend.http.uploads import (
 )
 from meshchatnext.src.backend.rrc import protocol as rrc_protocol
 from meshchatnext.src.backend.rrc import search as rrc_search
-from meshchatnext.src.backend.rrc.manager import RateLimitedError
+from meshchatnext.src.backend.rrc.manager import HubNotConnectedError, RateLimitedError
+
+RRC_RECONNECT_SEND_WAIT_SECONDS = 30.0
+RRC_RECONNECT_SEND_POLL_SECONDS = 0.1
 
 
 def register_rrc_routes(routes, app):
@@ -48,6 +53,57 @@ def register_rrc_routes(routes, app):
                 http_not_found("Hub not found"),
             )
         return manager, hub, None
+
+    async def _rrc_send_chat(manager, hub, room, text, *, action=False):
+        send = hub.send_action if action else hub.send_message
+        try:
+            return send(room, text)
+        except HubNotConnectedError:
+            # This specific error guarantees that no packet reached the wire.
+            # Replaying commands or an uncertain transmission is not safe.
+            normalized = rrc_protocol.normalize_room(room)
+            with hub._lock:
+                can_wait = (
+                    hub.auto_reconnect
+                    and hub._had_session
+                    and not hub._manual_disconnect
+                    and normalized in hub.rooms
+                )
+            if not can_wait:
+                raise
+
+        deadline = asyncio.get_running_loop().time() + RRC_RECONNECT_SEND_WAIT_SECONDS
+        while asyncio.get_running_loop().time() < deadline:
+            await asyncio.sleep(RRC_RECONNECT_SEND_POLL_SECONDS)
+            # A service switch, removed hub or parted room revokes this wait.
+            if (
+                app.rrc_manager is not manager
+                or manager.find_hub_by_hex(hub.hub_hash.hex()) is not hub
+            ):
+                raise HubNotConnectedError("Room connection was removed")
+            with hub._lock:
+                can_wait = (
+                    hub.auto_reconnect
+                    and hub._had_session
+                    and not hub._manual_disconnect
+                    and normalized in hub.rooms
+                )
+                ready = (
+                    hub.link is not None
+                    and hub.link.status == RNS.Link.ACTIVE
+                    and hub.welcomed
+                    and normalized not in hub._pending_joins
+                )
+            if not can_wait:
+                raise HubNotConnectedError("Room connection was stopped")
+            if ready:
+                try:
+                    return send(room, text)
+                except HubNotConnectedError:
+                    # The link may retire after the readiness snapshot. No
+                    # transmission took place, so continue the same bounded wait.
+                    continue
+        raise HubNotConnectedError("Room connection has not recovered; please retry")
 
     @routes.get(API_V1_PREFIX + "/rrc/hubs")
     async def rrc_hubs_get(request):
@@ -391,7 +447,7 @@ def register_rrc_routes(routes, app):
 
     @routes.post(API_V1_PREFIX + "/rrc/hubs/{hub_hash}/rooms/{room}/messages")
     async def rrc_hub_send_message(request):
-        _, hub, error = _rrc_require_hub(request.match_info.get("hub_hash", ""))
+        manager, hub, error = _rrc_require_hub(request.match_info.get("hub_hash", ""))
         if error is not None:
             return error
         room = request.match_info.get("room", "")
@@ -402,12 +458,10 @@ def register_rrc_routes(routes, app):
         text = data.get("text")
         is_action = bool(data.get("action"))
         try:
-            if is_action:
-                hub.send_action(room, text)
-            elif isinstance(text, str) and text.strip().startswith("/"):
+            if not is_action and isinstance(text, str) and text.strip().startswith("/"):
                 hub.send_command(text.strip(), room=room)
             else:
-                hub.send_message(room, text)
+                await _rrc_send_chat(manager, hub, room, text, action=is_action)
         except RateLimitedError as e:
             return http_rate_limited(
                 "Hub rate limit reached. Retry in "

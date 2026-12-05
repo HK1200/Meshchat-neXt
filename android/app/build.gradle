@@ -56,8 +56,8 @@ android {
         minSdk 24
         targetSdk (googlePlay ? 36 : 35)
         buildConfigField "boolean", "GOOGLE_PLAY", googlePlay.toString()
-        versionCode 46
-        versionName "0.1.41"
+        versionCode 47
+        versionName "0.1.42"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         ndk {
