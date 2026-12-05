@@ -1,6 +1,11 @@
 # Meshchat neXt changelog
 
-## 0.1.43
+## 0.1.44
+
+- Wait for Relay Chat room rejoining to finish before posting, even when the TCP link is already connected. This prevents a post from getting ahead of room membership and missing the participants’ reply. Keep bounded reconnect waits, cancellation, rate limits and uncertain-send handling.
+- Include the Android foreground-service handoff, startup, scheduled announces, DOMPurify 3.5.0 and Vue I18n 11.4.25 repairs from the unpublished candidates. Android, Windows, macOS and Linux share version 0.1.44 with the existing signing and updater identities.
+
+## 0.1.43 (unpublished candidate)
 
 - Start Android’s connection service while the app is visible and keep it running when the screen turns off or Android recreates the screen. This prevents the background-start exception that could terminate the Play build when leaving the app.
 - Keep explicit Exit and restart controls effective, and retry a deferred service start when the app next becomes visible.

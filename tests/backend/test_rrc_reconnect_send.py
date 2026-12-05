@@ -281,3 +281,49 @@ async def test_hub_rate_limit_is_not_retried(mock_app, tmp_path, monkeypatch):
     assert not [
         m for m in hub.messages.get("general", []) if m.text == "private reconnect send"
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "unready", ["pending_join", "missing_membership", "not_welcomed"]
+)
+@pytest.mark.parametrize("action", [False, True])
+async def test_active_link_send_waits_for_pending_room_join(
+    mock_app, tmp_path, monkeypatch, unready, action
+):
+    from meshchatnext.src.backend.http.routes import rrc as routes
+
+    monkeypatch.setattr(routes, "RRC_RECONNECT_SEND_POLL_SECONDS", 0.001)
+    _server, hub, _manager, handler, request = installed_room(
+        mock_app, tmp_path, monkeypatch
+    )
+    if action:
+        request = _make_request(
+            json_body={"text": "private reconnect send", "action": True},
+            match_info={"hub_hash": hub.hub_hash.hex(), "room": "general"},
+        )
+    if unready == "pending_join":
+        hub._pending_joins.add("general")
+    elif unready == "missing_membership":
+        hub.members.clear()
+    else:
+        hub.welcomed = False
+    task = asyncio.create_task(handler(request))
+    try:
+        await asyncio.sleep(0.02)
+        assert not task.done(), "An active link does not confirm the room rejoin"
+        assert not [
+            m for m in hub.messages["general"] if m.text == "private reconnect send"
+        ]
+        assert not hub._pending_delivery
+        hub._pending_joins.discard("general")
+        hub.welcomed = True
+        hub.members.setdefault("general", set()).add(hub._own_hash())
+        response = await asyncio.wait_for(task, 0.2)
+        assert response.status == 200
+        own = [m for m in hub.messages["general"] if m.text == "private reconnect send"]
+        assert len(own) == 1 and own[0].delivery == "sent"
+        assert own[0].kind == ("action" if action else "msg")
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)

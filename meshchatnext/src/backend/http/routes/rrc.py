@@ -54,14 +54,32 @@ def register_rrc_routes(routes, app):
             )
         return manager, hub, None
 
+    def _rrc_chat_ready(hub, room):
+        with hub._lock:
+            return (
+                hub.link is not None
+                and hub.link.status == RNS.Link.ACTIVE
+                and hub.welcomed
+                and room not in hub._pending_joins
+                and (
+                    room not in hub.rooms
+                    or hub._own_hash() in hub.members.get(room, set())
+                )
+            )
+
     async def _rrc_send_chat(manager, hub, room, text, *, action=False):
         send = hub.send_action if action else hub.send_message
+        normalized = rrc_protocol.normalize_room(room)
         try:
+            # A live hub link can precede its room JOINED acknowledgement.
+            # Do not post outside a room we are still trying to rejoin: its
+            # participants' replies would not be delivered to this session.
+            if not _rrc_chat_ready(hub, normalized):
+                raise HubNotConnectedError("Room connection is not ready")
             return send(room, text)
         except HubNotConnectedError:
             # This specific error guarantees that no packet reached the wire.
             # Replaying commands or an uncertain transmission is not safe.
-            normalized = rrc_protocol.normalize_room(room)
             with hub._lock:
                 can_wait = (
                     hub.auto_reconnect
@@ -88,15 +106,9 @@ def register_rrc_routes(routes, app):
                     and not hub._manual_disconnect
                     and normalized in hub.rooms
                 )
-                ready = (
-                    hub.link is not None
-                    and hub.link.status == RNS.Link.ACTIVE
-                    and hub.welcomed
-                    and normalized not in hub._pending_joins
-                )
             if not can_wait:
                 raise HubNotConnectedError("Room connection was stopped")
-            if ready:
+            if _rrc_chat_ready(hub, normalized):
                 try:
                     return send(room, text)
                 except HubNotConnectedError:

@@ -196,6 +196,14 @@ async def test_rrc_send_message_rate_limited_returns_429(mock_app):
     await post_hub(_make_request(json_body={"hub_hash": HUB_HASH_HEX}))
     hub = mock_app.rrc_manager.find_hub_by_hex(HUB_HASH_HEX)
     assert hub is not None
+    # Exercise rate limiting on a usable session, independently of the
+    # room-rejoin readiness guard. No packet can be sent with this budget.
+    from types import SimpleNamespace
+
+    import RNS
+
+    hub.link = SimpleNamespace(status=RNS.Link.ACTIVE)
+    hub.welcomed = True
     hub.rate_limit_msgs_per_minute = 1
     hub._send_budget_tokens = 0.0
     hub._send_budget_last = _time.monotonic()
