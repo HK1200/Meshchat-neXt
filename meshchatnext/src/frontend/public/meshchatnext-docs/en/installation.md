@@ -8,7 +8,30 @@ Open the [current HK1200 release](https://github.com/HK1200/Meshchat-neXt/releas
 
 These Windows executables are **unsigned: they have no Authenticode signature**. The signed update feed and the release’s `SHA256SUMS.txt` verify the exact release bytes; they do not establish Windows publisher trust. Do not disable Windows protection or install a self-signed trust certificate. If system policy blocks execution, leave that protection enabled.
 
-Back up your profile before upgrading and close the running application. The installer supports in-place upgrades; upgrade, backup/restore and profile preservation on uninstall were verified with synthetic profiles. Keep your backups separate from the application files. Windows ARM64 packages are not provided by this release.
+Back up your profile before upgrading and close the running application. The installer supports in-place upgrades; upgrade, backup/restore and profile preservation on uninstall were verified with synthetic profiles. Keep your backups separate from the application files. The portable app normally stores its profile beside the executable, while an installed copy normally uses your home directory. See [desktop backup and recovery](platform-guides/desktop-recovery.md) before switching between them. Windows ARM64 packages are not provided by this release.
+
+## macOS Apple silicon and Intel
+
+Choose the ARM64 DMG for an Apple silicon Mac or the x64 DMG for an Intel Mac
+from the [same current release](https://github.com/HK1200/Meshchat-neXt/releases/latest).
+Open the disk image, copy the app to Applications, eject the image and launch
+that installed copy. Quit the old copy before replacing it during an update.
+The native backend and interface are included; no Python or Node.js installation
+is needed just to use the app.
+
+The project currently has no Apple Developer ID distribution certificate or
+notarization. Signed updater metadata verifies the release bytes but does not
+supply Apple's publisher trust. If macOS or an administrator blocks the app,
+keep that protection enabled rather than disabling Gatekeeper system-wide.
+This desktop package is separate from the iPhone/iPad port, which remains in
+development.
+
+Allow microphone access for calls, Bluetooth for supported radios, and local
+network access for connections to devices on your LAN when macOS asks. Review
+these permissions in System Settings if a feature was denied. Keep the Mac awake
+for continuous reception; sleep can pause calls and messages. See
+[desktop backup and recovery](platform-guides/desktop-recovery.md) before
+moving between portable and installed copies or troubleshooting startup.
 
 ## Android: background calls and messages
 
