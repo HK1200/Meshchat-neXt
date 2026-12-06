@@ -10,18 +10,15 @@ echo "==> Installing pnpm"
 npm install -g pnpm@12.7.0
 
 echo "==> Installing uv"
-curl -fsSL https://astral.sh/uv/install.sh | sh
+UV_VERSION=0.13.6 UV_INSTALL_DIR="$HOME/.local/bin" \
+    bash scripts/ci/github-install-uv.sh
 export PATH="$HOME/.local/bin:$PATH"
 
 echo "==> Installing Task"
 sh scripts/ci/setup-task.sh 3.49.1 || sudo sh scripts/ci/setup-task.sh 3.49.1
 
 echo "==> Installing TinyGo"
-TINYGO_VERSION=0.42.0
-curl -fsSL -o /tmp/tinygo.tar.gz \
-    "https://github.com/tinygo-org/tinygo/releases/download/v${TINYGO_VERSION}/tinygo${TINYGO_VERSION}.linux-amd64.tar.gz"
-sudo tar -C /usr/local -xzf /tmp/tinygo.tar.gz
-rm /tmp/tinygo.tar.gz
+sh scripts/ci/setup-tinygo.sh 0.42.0
 export PATH="/usr/local/tinygo/bin:$PATH"
 
 echo "==> Installing Python deps"

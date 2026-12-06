@@ -35,11 +35,9 @@ RUN arch="$(dpkg --print-architecture)" \
     && rm /tmp/node.tar.xz \
     && npm install -g "pnpm@${PNPM_VERSION}"
 
-# uv from pinned GitHub release.
-RUN arch="$(uname -m)" \
-    && curl -fsSL "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-${arch}-unknown-linux-gnu.tar.gz" -o /tmp/uv.tgz \
-    && tar -xzf /tmp/uv.tgz -C /usr/local/bin --strip-components=1 \
-    && rm /tmp/uv.tgz
+# Verify the release checksum before installing uv.
+COPY scripts/ci/github-install-uv.sh scripts/ci/priv.sh /tmp/ci/
+RUN UV_VERSION="${UV_VERSION}" bash /tmp/ci/github-install-uv.sh
 
 # go-task via the repo's checksum-verified installer.
 COPY scripts/ci/setup-task.sh scripts/ci/priv.sh /tmp/ci/
