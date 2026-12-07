@@ -36,8 +36,15 @@
     },
     "forwardPorts": [5173, 8000],
     "portsAttributes": {
-        "5173": { "label": "Vite dev server" },
-        "8000": { "label": "Meshchat neXt backend" }
+        "5173": {
+            "label": "Vite dev server"
+        },
+        "8000": {
+            "label": "Meshchat neXt backend"
+        }
     },
-    "remoteUser": "vscode"
+    "remoteUser": "vscode",
+    "remoteEnv": {
+        "PATH": "${containerWorkspaceFolder}/.devcontainer/tooling/node_modules/.bin:${containerEnv:PATH}"
+    }
 }

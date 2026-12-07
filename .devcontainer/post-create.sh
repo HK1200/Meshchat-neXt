@@ -6,8 +6,11 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
 
-echo "==> Installing pnpm"
-npm install -g pnpm@12.7.0
+echo "==> Installing locked developer tools"
+# Integrity-check all inputs; run only pnpm's pinned local native-shim setup.
+npm ci --prefix .devcontainer/tooling --ignore-scripts --no-audit --no-fund
+env -u npm_lifecycle_event node .devcontainer/tooling/node_modules/pnpm/install.js
+export PATH="$REPO_ROOT/.devcontainer/tooling/node_modules/.bin:$PATH"
 
 echo "==> Installing uv"
 UV_VERSION=0.13.6 UV_INSTALL_DIR="$HOME/.local/bin" \
