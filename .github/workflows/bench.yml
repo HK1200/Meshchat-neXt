@@ -117,6 +117,8 @@ jobs:
               uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
               with:
                   persist-credentials: false
+                  # Verify a cached baseline's ancestry before any same-runner control.
+                  fetch-depth: 200
 
             - name: Set up development environment
               uses: ./.github/actions/setup-dev-environment
@@ -148,18 +150,19 @@ jobs:
                   set -euo pipefail
                   task test:integrity 2>&1 | tee -a bench_results.txt
 
+            - name: Verify historical and same-runner regression guards
+              run: uv run pytest -q tests/backend/test_benchmark_gate.py tests/backend/test_benchmark_reference.py
+
             - name: Smart regression gate
               id: gate
               run: |
                   set -euo pipefail
                   mkdir -p cache
                   set +e
-                  uv run python tests/backend/compare_benchmarks.py \
+                  uv run python -m tests.backend.benchmark_reference \
                       --current bench_results.json \
                       --previous ./cache/benchmark-data.json \
-                      --summary bench_gate_summary.txt \
-                      --noise-floor-ms 0.5 \
-                      --min-abs-delta-ms 1.5
+                      --summary bench_gate_summary.txt
                   code=$?
                   set -e
                   echo "exit_code=${code}" >> "$GITHUB_OUTPUT"
@@ -207,6 +210,9 @@ jobs:
                       bench_results.json
                       bench_results.txt
                       bench_gate_summary.txt
+                      bench_reference_results.json
+                      bench_reference_log.txt
+                      bench_reference_proof.json
                       cache/benchmark-data.json
                   if-no-files-found: ignore
                   retention-days: 7
