@@ -109,8 +109,18 @@ public class StartupNavigationTest {
         Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("meshchatnext://app/messages"));
         intent.setClass(InstrumentationRegistry.getInstrumentation().getTargetContext(), MainActivity.class);
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(intent)) {
+            // Finish the real cold startup before replacing its document. A
+            // stopped initial request can otherwise reach the fixture client
+            // and be counted as a reload of the controlled mounting shell.
+            long startupDeadline = SystemClock.elapsedRealtime() + 120000;
+            boolean startupReady = false;
+            while (SystemClock.elapsedRealtime() < startupDeadline && !(startupReady = interfaceReady(scenario))) {
+                SystemClock.sleep(250);
+            }
+            assertTrue("The real interface must render before loading the controlled mounting shell", startupReady);
             AtomicReference<WebViewClient> client = new AtomicReference<>();
             java.util.concurrent.atomic.AtomicInteger requests = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.List<String> events = Collections.synchronizedList(new java.util.ArrayList<>());
             CountDownLatch documentLoaded = new CountDownLatch(1);
             final String fixtureUrl = RemoteBackendUrl.LOCAL_BACKEND_URL + "/?startup-mount-fixture";
             try {
@@ -134,6 +144,7 @@ public class StartupNavigationTest {
                                 if (request.isForMainFrame()
                                     && request.getUrl().toString().startsWith(RemoteBackendUrl.LOCAL_BACKEND_URL)) {
                                     requests.incrementAndGet();
+                                    events.add(SystemClock.elapsedRealtime() + " request " + request.getUrl());
                                     byte[] html = ("<html><head><title>Mounting shell</title></head>"
                                         + "<body><div id='app'></div></body></html>")
                                         .getBytes(java.nio.charset.StandardCharsets.UTF_8);
@@ -143,13 +154,16 @@ public class StartupNavigationTest {
                                 return client.get().shouldInterceptRequest(current, request);
                             }
                             @Override public void onPageStarted(WebView current, String url, android.graphics.Bitmap icon) {
+                                events.add(SystemClock.elapsedRealtime() + " started " + url);
                                 client.get().onPageStarted(current, url, icon);
                             }
                             @Override public void onPageFinished(WebView current, String url) {
                                 client.get().onPageFinished(current, url);
+                                events.add(SystemClock.elapsedRealtime() + " finished " + url);
                                 if (fixtureUrl.equals(url)) documentLoaded.countDown();
                             }
                             @Override public void onReceivedError(WebView current, WebResourceRequest request, WebResourceError error) {
+                                events.add(SystemClock.elapsedRealtime() + " error " + request.getUrl());
                                 client.get().onReceivedError(current, request, error);
                             }
                         });
@@ -174,7 +188,7 @@ public class StartupNavigationTest {
                 scenario.onActivity(activity -> {
                     WebView view = activity.findViewById(R.id.webView);
                     assertEquals("An empty app shell must keep the startup overlay", View.INVISIBLE, view.getVisibility());
-                    assertEquals("Startup polling must not reload a valid shell", 1, requests.get());
+                    assertEquals("Startup polling must not reload a valid shell: " + events, 1, requests.get());
                     view.evaluateJavascript("var content=document.createElement('main');content.textContent='Conversations';document.getElementById('app').appendChild(content);", null);
                 });
                 long deadline = SystemClock.elapsedRealtime() + 30000;
@@ -185,8 +199,9 @@ public class StartupNavigationTest {
                 assertTrue("The real WebView must finish the delayed app mount", ready);
                 scenario.onActivity(activity -> assertEquals("The mounted fixture must remain loaded",
                     "Mounting shell", ((WebView) activity.findViewById(R.id.webView)).getTitle()));
-                assertEquals("Exactly one navigation must finish the mount", 1, requests.get());
+                assertEquals("Exactly one navigation must finish the mount: " + events, 1, requests.get());
             } finally {
+                android.util.Log.i("StartupFixture", "requests=" + requests.get() + " events=" + events);
                 scenario.onActivity(activity -> {
                     if (client.get() != null) {
                         ((WebView) activity.findViewById(R.id.webView)).setWebViewClient(client.get());
