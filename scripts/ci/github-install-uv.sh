@@ -142,7 +142,8 @@ case "${EXT}" in
         tar -xzf "${TMPDIR_UV}/${ASSET}" -C "${EXTRACT_DIR}"
         ;;
     zip)
-        unzip -q -o "${TMPDIR_UV}/${ASSET}" -d "${EXTRACT_DIR}"
+        # setup-python supplies Python on Windows; Git Bash may omit unzip.
+        python -m zipfile -e "${TMPDIR_UV}/${ASSET}" "${EXTRACT_DIR}"
         ;;
 esac
 
