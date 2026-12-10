@@ -127,4 +127,6 @@ See [LICENSE](LICENSE), [licensing and acknowledgments](LEGAL.md), and the appli
 
 Use **Settings → Updates** to check for a new version. Android verifies the signed manifest and APK checksum before asking you to approve the install. Install updates over your existing app to retain your settings and identities.
 
-If Android v0.1.14 says updates are disabled, install the matching APK from [v0.1.15](https://github.com/HK1200/Meshchat-neXt/releases/tag/v0.1.15) over the existing app once. v0.1.15 restores update discovery. On Android, you can reopen the first-run permission guide under **Settings → App features → Permission checkup**.
+If an older Android release says updates are disabled, install the matching APK from the [current release](https://github.com/HK1200/Meshchat-neXt/releases/latest) over the existing app. Keep the app installed and retain its data; you do not need to install the older v0.1.15 first.
+
+On Android, you can reopen the first-run permission guide under **Settings → App features → Permission checkup**.
