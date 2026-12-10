@@ -36,8 +36,7 @@ if [[ "$INSTALL_PYTHON" == "true" ]]; then
     # Linux runners do not ship these by default, so backend Opus encode tests fail
     # with PyOggError until the shared libraries are present.
     if [[ "$(uname -s)" == "Linux" ]] && command -v apt-get >/dev/null 2>&1; then
-        run_priv apt-get update -y
-        run_priv apt-get install -y libopus0 libogg0 libcodec2-dev
+        bash "${ROOT}/scripts/ci/github-install-linux-codecs.sh"
     fi
 
     uv lock --check

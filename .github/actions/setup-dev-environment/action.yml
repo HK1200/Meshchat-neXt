@@ -75,6 +75,7 @@ runs:
           env:
               MESHCHATNEXT_INSTALL_PYTHON: ${{ inputs.install-python }}
               MESHCHATNEXT_INSTALL_NODE: ${{ inputs.install-node }}
+              MESHCHATNEXT_CI_HOSTED: ${{ runner.environment == 'github-hosted' }}
           run: bash scripts/ci/github-install-deps.sh
 
         - name: Verify tree RSM
