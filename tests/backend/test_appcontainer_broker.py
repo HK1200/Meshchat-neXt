@@ -107,3 +107,39 @@ def test_launcher_resolves_data_dir_and_last_flag(tmp_path, monkeypatch):
     assert storage == str(tmp_path / "storage")
     assert reticulum == str(tmp_path / ".reticulum")
     assert logs == str(tmp_path / "storage" / "logs")
+
+
+def test_desktop_pin_uses_broker_leaf_and_keeps_key_out_of_child(tmp_path):
+    import hashlib
+    import hmac
+    import ssl
+
+    from meshchatnext.src.backend.appcontainer_broker import _desktop_pin_record
+
+    cert = tmp_path / "chain.pem"
+    leaf = b"synthetic-leaf"
+    cert.write_text(
+        ssl.DER_cert_to_PEM_cert(leaf) + ssl.DER_cert_to_PEM_cert(b"issuer")
+    )
+    key = bytes(range(32))
+    env = {"MESHCHAT_DESKTOP_PIN_KEY": key.hex(), "KEEP": "1"}
+    pin = hashlib.sha256(leaf).hexdigest()
+    signature = hmac.digest(key, pin.encode("ascii"), "sha256").hex()
+    assert (
+        _desktop_pin_record(env, cert, https=True)
+        == f"MESHCHAT_TLS_PIN {pin} {signature}"
+    )
+    assert env == {"KEEP": "1"}
+    assert _desktop_pin_record(env, cert, https=True) is None
+
+
+@pytest.mark.parametrize(
+    ("https", "key"), [(False, "11" * 32), (True, "xx" * 32), (True, "")]
+)
+def test_desktop_pin_fails_closed_without_tls_or_key(https, key):
+    from meshchatnext.src.backend.appcontainer_broker import _desktop_pin_record
+
+    env = {"MESHCHAT_DESKTOP_PIN_KEY": key}
+    with pytest.raises(ValueError):
+        _desktop_pin_record(env, None, https=https)
+    assert not env
