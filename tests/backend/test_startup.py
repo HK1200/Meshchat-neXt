@@ -161,7 +161,10 @@ def test_reticulum_meshchat_init(mock_rns, temp_dir):
         app.teardown_identity()
 
 
-def test_reticulum_meshchat_init_with_auth(mock_rns, temp_dir):
+def test_reticulum_meshchat_init_with_auth_overrides_fresh_identity_default(
+    mock_rns,
+    temp_dir,
+):
     with (
         patch("meshchatnext.src.backend.identity_context.Database"),
         patch(
@@ -183,7 +186,7 @@ def test_reticulum_meshchat_init_with_auth(mock_rns, temp_dir):
         patch("meshchatnext.src.backend.identity_context.CommunityInterfacesManager"),
     ):
         mock_config_instance = mock_config_class.return_value
-        mock_config_instance.auth_enabled.get.return_value = True
+        mock_config_instance.auth_enabled.get.return_value = False
 
         app = ReticulumMeshChat(
             identity=mock_rns["id_instance"],
@@ -192,6 +195,7 @@ def test_reticulum_meshchat_init_with_auth(mock_rns, temp_dir):
             auth_enabled=True,
         )
 
+        assert app.config.auth_enabled.get() is False
         assert app.auth_enabled is True
         app.teardown_identity()
 

@@ -84,8 +84,8 @@ contextBridge.exposeInMainWorld("electron", {
         return await invokeTrusted("crash-recovery-info");
     },
 
-    restoreDatabaseBackup: async function (backupPath) {
-        return await invokeTrusted("restore-database-backup", backupPath);
+    restoreDatabaseBackup: async function (restoreToken) {
+        return await invokeTrusted("restore-database-backup", restoreToken);
     },
 
     pickDatabaseBackup: async function () {
@@ -137,9 +137,6 @@ contextBridge.exposeInMainWorld("electron", {
 
     showPathInFolder: async function (path) {
         return await invokeTrusted("showPathInFolder", path);
-    },
-    openPath: async function (path) {
-        return await invokeTrusted("open-path", path);
     },
     pickFile: async function () {
         return await invokeTrusted("pick-file");

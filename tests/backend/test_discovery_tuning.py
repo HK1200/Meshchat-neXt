@@ -24,6 +24,9 @@ from RNS.vendor import umsgpack
 
 import meshchatnext.meshchat as meshchat_mod
 from meshchatnext.meshchat import ReticulumMeshChat
+from meshchatnext.src.backend.http.routes import (
+    reticulum_instance as reticulum_routes,
+)
 
 
 class ConfigDict(dict):
@@ -313,6 +316,122 @@ async def test_discovered_interfaces_import_rejects_bad_payloads(temp_dir):
             JsonRequest({"data": base64.b64encode(b"not a zip").decode()}),
         )
         assert resp.status == 422
+
+
+@pytest.mark.asyncio
+async def test_discovered_interfaces_import_rejects_aggregate_expansion(temp_dir):
+    app_instance, _ = build_app(temp_dir)
+    import_handler = await find_route_handler(
+        app_instance,
+        "/api/v1/reticulum/discovered-interfaces/import",
+        "POST",
+    )
+    payload = umsgpack.packb(_valid_discovery_info(padding="x" * 128))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("aa" * 16, payload)
+        zf.writestr("bb" * 16, payload)
+
+    storage_root = os.path.join(temp_dir, "aggregate-limit")
+    import_dir = os.path.join(storage_root, "discovery", "interfaces")
+    with (
+        patch.object(RNS.Reticulum, "storagepath", storage_root),
+        patch.object(
+            reticulum_routes,
+            "DISCOVERY_IMPORT_MAX_TOTAL_BYTES",
+            (len(payload) * 2) - 1,
+        ),
+    ):
+        resp = await import_handler(
+            JsonRequest({"data": base64.b64encode(buf.getvalue()).decode()}),
+        )
+
+    assert resp.status == 422
+    assert os.listdir(import_dir) == []
+
+
+@pytest.mark.asyncio
+async def test_discovered_interfaces_import_counts_all_archive_members(temp_dir):
+    app_instance, _ = build_app(temp_dir)
+    import_handler = await find_route_handler(
+        app_instance,
+        "/api/v1/reticulum/discovered-interfaces/import",
+        "POST",
+    )
+    payload = umsgpack.packb(_valid_discovery_info())
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("aa" * 16, payload)
+        zf.writestr("ignored/", b"")
+
+    storage_root = os.path.join(temp_dir, "member-limit")
+    import_dir = os.path.join(storage_root, "discovery", "interfaces")
+    with (
+        patch.object(RNS.Reticulum, "storagepath", storage_root),
+        patch.object(reticulum_routes, "DISCOVERY_IMPORT_MAX_MEMBERS", 1),
+    ):
+        resp = await import_handler(
+            JsonRequest({"data": base64.b64encode(buf.getvalue()).decode()}),
+        )
+
+    assert resp.status == 422
+    assert os.listdir(import_dir) == []
+
+
+@pytest.mark.asyncio
+async def test_discovered_interfaces_import_rejects_duplicate_names(temp_dir):
+    app_instance, _ = build_app(temp_dir)
+    import_handler = await find_route_handler(
+        app_instance,
+        "/api/v1/reticulum/discovered-interfaces/import",
+        "POST",
+    )
+    payload = umsgpack.packb(_valid_discovery_info())
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("aa" * 16, payload)
+        zf.writestr("AA" * 16, payload)
+
+    storage_root = os.path.join(temp_dir, "duplicate-names")
+    import_dir = os.path.join(storage_root, "discovery", "interfaces")
+    with patch.object(RNS.Reticulum, "storagepath", storage_root):
+        resp = await import_handler(
+            JsonRequest({"data": base64.b64encode(buf.getvalue()).decode()}),
+        )
+
+    assert resp.status == 422
+    assert os.listdir(import_dir) == []
+
+
+@pytest.mark.asyncio
+async def test_discovered_interfaces_import_reserves_disk_headroom(temp_dir):
+    app_instance, _ = build_app(temp_dir)
+    import_handler = await find_route_handler(
+        app_instance,
+        "/api/v1/reticulum/discovered-interfaces/import",
+        "POST",
+    )
+    payload = umsgpack.packb(_valid_discovery_info())
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("aa" * 16, payload)
+
+    storage_root = os.path.join(temp_dir, "disk-headroom")
+    import_dir = os.path.join(storage_root, "discovery", "interfaces")
+    with (
+        patch.object(RNS.Reticulum, "storagepath", storage_root),
+        patch.object(
+            reticulum_routes.shutil,
+            "disk_usage",
+            return_value=MagicMock(free=0),
+        ),
+    ):
+        resp = await import_handler(
+            JsonRequest({"data": base64.b64encode(buf.getvalue()).decode()}),
+        )
+
+    assert resp.status == 422
+    assert os.listdir(import_dir) == []
 
 
 def _seed_discovery_dir(discovery_dir, count, now=None):

@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import importlib
+import inspect
 import json
 import threading
 import time
@@ -18,12 +19,42 @@ from LXST.Sources import LocalSource
 
 from .lxst_audio_processing import prepare_capture_filters
 from .telephone_manager import Tee
+from .websocket_runtime import WS_AUDIO_MAX_CLIENTS
 
 _HOSTLESS_AUDIO_INSTALLED = False
 _ORIG_LINE_SOURCE = None
 _ORIG_LINE_SINK = None
 _HOSTLESS_MIXER_BACKEND = None
 WEB_AUDIO_SAMPLE_RATE = 48000
+
+
+async def _client_session_authorized(client) -> bool:
+    """Fail closed for HTTP-backed audio clients after session revocation."""
+    if getattr(client, "_meshchatnext_auth_revoked", False) is True:
+        return False
+    # Only use explicitly installed checks. HTTP sockets must have a guard,
+    # while internal audio sinks have no request or session.
+    seen = []
+    for name in ("_meshchatnext_policy_authorizer", "_meshchatnext_session_authorized"):
+        try:
+            checker = object.__getattribute__(client, name)
+        except AttributeError:
+            continue
+        if any(checker is checked for checked in seen):
+            continue
+        seen.append(checker)
+        try:
+            result = checker()
+            if inspect.isawaitable(result):
+                result = await result
+            if result is not True:
+                return False
+        except Exception:
+            return False
+    return (
+        bool(seen)
+        or inspect.getattr_static(client, "_meshchatnext_request", None) is None
+    )
 
 
 class HostlessAudioSource(LocalSource):
@@ -351,6 +382,8 @@ class WebAudioSink(LocalSink):
 class WebAudioBridge:
     """Coordinates websocket audio transport with an active LXST telephone call."""
 
+    MAX_CLIENTS = WS_AUDIO_MAX_CLIENTS
+
     def __init__(self, telephone_manager, config_manager, force_enabled: bool = False):
         self.telephone_manager = telephone_manager
         self.config_manager = config_manager
@@ -430,6 +463,8 @@ class WebAudioBridge:
             # Do not attach during voicemail
             if getattr(self.telephone_manager, "is_voicemail_session_active", False):
                 return False
+            if client not in self.clients and len(self.clients) >= self.MAX_CLIENTS:
+                return False
             self.clients.add(client)
             self._ensure_remote_tx(tele)
             self._ensure_rx_tee(tele)
@@ -499,6 +534,11 @@ class WebAudioBridge:
     async def _send_bytes_to_all(self, pcm_bytes: bytes):
         stale = []
         for ws in list(self.clients):
+            if not await _client_session_authorized(ws):
+                stale.append(ws)
+                with contextlib.suppress(Exception):
+                    await ws.close(code=1008)
+                continue
             # Backpressure: if a send is still in flight for this client, keep
             # only the newest frame. Audio tolerates drops. a slow socket must
             # not serialize the 60fps feed or pile up tasks.
@@ -510,6 +550,9 @@ class WebAudioBridge:
             try:
                 pending = pcm_bytes
                 while pending is not None:
+                    if not await _client_session_authorized(ws):
+                        stale.append(ws)
+                        break
                     await ws.send_bytes(pending)
                     pending = st.get("pending")
                     st["pending"] = None

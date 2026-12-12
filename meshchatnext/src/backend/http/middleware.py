@@ -41,6 +41,10 @@ from meshchatnext.src.backend.http.errors import (
 from meshchatnext.src.backend.http.uploads import JsonBodyError, PayloadTooLargeError
 from meshchatnext.src.backend.ip_allowlist import client_ip_allowed
 from meshchatnext.src.backend.privacy_mode import privacy_mode_enabled
+from meshchatnext.src.backend.startup_recovery_auth import (
+    load_startup_auth_state,
+    startup_session_is_authorized,
+)
 from meshchatnext.src.env_utils import env_bool
 from meshchatnext.src.path_utils import request_client_ip
 
@@ -321,14 +325,22 @@ def create_auth_middleware(app):
             ):
                 return await handler(request)
 
-        # Recovery endpoints exist precisely for the failed-context state, so
-        # they must be reachable while the context is down.
-        recover_paths = (
-            API_V1_PREFIX + "/reticulum/recover",
-            API_V1_PREFIX + "/status",
-        )
+        # Recovery exists precisely for the failed-context state, but configured
+        # authentication must still guard its persistent configuration changes.
+        recover_path = API_V1_PREFIX + "/reticulum/recover"
         if not app.current_context or not app.current_context.running:
-            if path in recover_paths:
+            if path == recover_path:
+                auth_state = load_startup_auth_state(app)
+                if not auth_state.available:
+                    return http_unavailable(
+                        "Recovery authentication is unavailable",
+                        code="recovery_auth_unavailable",
+                    )
+                if auth_state.enabled and not await startup_session_is_authorized(
+                    request,
+                    auth_state,
+                ):
+                    return http_unauthorized("Authentication required for recovery")
                 return await handler(request)
             return http_unavailable(
                 "Application is initializing or switching identity",

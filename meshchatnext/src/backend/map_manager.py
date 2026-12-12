@@ -12,6 +12,14 @@ import time
 import aiohttp
 import RNS
 
+from meshchatnext.src.backend.map_tile_security import (
+    MapTileSecurityError,
+    read_limited_tile_response,
+    resolve_public_tile_server,
+    validate_tile_server_template,
+)
+from meshchatnext.src.backend.privacy_mode import ensure_outbound_http_allowed
+
 # 1x1 transparent PNG to return when a tile is not found in offline mode
 TRANSPARENT_TILE = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
@@ -301,6 +309,7 @@ class MapManager:
 
     def start_export(self, export_id, bbox, min_zoom, max_zoom, name="Exported Map"):
         """Start downloading tiles and creating an MBTiles file in a background thread."""
+        validate_tile_server_template(self.config.map_tile_server_url.get())
         tile_count = self.count_export_tiles(
             bbox,
             min_zoom,
@@ -468,10 +477,15 @@ class MapManager:
         cursor,
         total_tiles,
     ):
+        ensure_outbound_http_allowed(self.config, feature="map tile export")
+        tile_server = await resolve_public_tile_server(tile_server_url)
         sem = asyncio.Semaphore(10)
         timeout = aiohttp.ClientTimeout(total=15)
-        headers = {"User-Agent": "Meshchat neXt/1.0 MapExporter"}
-        connector = aiohttp.TCPConnector(limit=10)
+        headers = {
+            "Accept-Encoding": "identity",
+            "User-Agent": "Meshchat neXt/1.0 MapExporter",
+        }
+        connector = aiohttp.TCPConnector(limit=10, resolver=tile_server.resolver)
 
         batch_size = 50
         batch_data = []
@@ -480,6 +494,8 @@ class MapManager:
         async with aiohttp.ClientSession(
             connector=connector,
             timeout=timeout,
+            auto_decompress=False,
+            trust_env=False,
         ) as session:
 
             async def download_tile(tile_coords):
@@ -487,23 +503,26 @@ class MapManager:
                     return None
 
                 z, x, y = tile_coords
-                tile_url = (
-                    tile_server_url.replace("{z}", str(z))
-                    .replace("{x}", str(x))
-                    .replace("{y}", str(y))
-                    .replace("{r}", "")
-                )
+                tile_url = tile_server.render(z, x, y)
 
                 await asyncio.sleep(0.02)
 
                 try:
                     async with sem:
-                        async with session.get(tile_url, headers=headers) as response:
+                        ensure_outbound_http_allowed(
+                            self.config,
+                            feature="map tile export",
+                        )
+                        async with session.get(
+                            tile_url,
+                            headers=headers,
+                            allow_redirects=False,
+                        ) as response:
                             if response.status == 200:
-                                data = await response.read()
+                                data = await read_limited_tile_response(response)
                                 tms_y = (1 << z) - 1 - y
                                 return (z, x, tms_y, data)
-                except Exception as e:
+                except (aiohttp.ClientError, MapTileSecurityError, TimeoutError) as e:
                     RNS.log(
                         f"Export failed to download tile {z}/{x}/{y}: {e}",
                         RNS.LOG_ERROR,

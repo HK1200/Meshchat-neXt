@@ -46,6 +46,24 @@
                     </div>
 
                     <form v-if="showPasswordForm" class="space-y-6" @submit.prevent="handleSubmit">
+                        <div v-if="showSetupForm && setupTokenRequired">
+                            <label for="setupToken" class="block text-sm font-medium text-sem-fg-muted mb-2">
+                                {{ $t("auth.setup_token_label") }}
+                            </label>
+                            <input
+                                id="setupToken"
+                                v-model="setupToken"
+                                type="password"
+                                required
+                                class="w-full px-4 py-2 input-field"
+                                :placeholder="$t('auth.setup_token_placeholder')"
+                                autocomplete="one-time-code"
+                            />
+                            <p class="mt-2 text-xs text-sem-fg-muted">
+                                {{ $t("auth.setup_token_help") }}
+                            </p>
+                        </div>
+
                         <div>
                             <label for="password" class="block text-sm font-medium text-sem-fg-muted mb-2">
                                 {{ $t("auth.password_label") }}
@@ -114,6 +132,8 @@ export default {
             logoUrl,
             password: "",
             confirmPassword: "",
+            setupToken: "",
+            setupTokenRequired: false,
             error: "",
             isLoading: false,
             isSetup: false,
@@ -152,6 +172,7 @@ export default {
                 this.passwordSet = !!status.password_set;
                 this.oidcEnabled = !!status.oidc_enabled;
                 this.oidcName = status.oidc_display_name || "SSO";
+                this.setupTokenRequired = !!status.setup_token_required;
                 // With SSO only (no password yet), hide the password form behind
                 // a link. With a password set, offer both methods.
                 this.showPasswordForm = !this.oidcEnabled || this.passwordSet;
@@ -192,6 +213,9 @@ export default {
             try {
                 const endpoint = this.isSetup ? apiPath("/auth/setup") : apiPath("/auth/login");
                 const body = { password: this.password };
+                if (this.isSetup && this.setupTokenRequired) {
+                    body.setup_token = this.setupToken;
+                }
                 await window.api.post(endpoint, body);
 
                 window.location.reload();
@@ -199,6 +223,7 @@ export default {
                 this.error = e.response?.data?.error || this.$t("auth.failed");
                 this.password = "";
                 this.confirmPassword = "";
+                this.setupToken = "";
             } finally {
                 this.isLoading = false;
             }

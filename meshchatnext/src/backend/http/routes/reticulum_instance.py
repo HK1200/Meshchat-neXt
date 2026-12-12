@@ -9,6 +9,7 @@ import io
 import logging
 import os
 import re
+import shutil
 import time
 import zipfile
 from pathlib import Path
@@ -51,6 +52,16 @@ SECRET_CONFIG_KEYS = {
     "shared_instance_access",
 }
 REDACTED_SENTINEL = "<redacted>"
+
+_MIB = 1024 * 1024
+DISCOVERY_IMPORT_MAX_ZIP_BYTES = 32 * _MIB
+DISCOVERY_IMPORT_MAX_JSON_BYTES = 4 * ((DISCOVERY_IMPORT_MAX_ZIP_BYTES + 2) // 3) + 1024
+DISCOVERY_IMPORT_MAX_MEMBERS = 50_000
+DISCOVERY_IMPORT_MAX_FILE_BYTES = 64 * 1024
+DISCOVERY_IMPORT_MAX_TOTAL_BYTES = 64 * _MIB
+DISCOVERY_IMPORT_DISK_RESERVE_BYTES = 64 * _MIB
+DISCOVERY_IMPORT_INODE_RESERVE = 256
+DISCOVERY_FILENAME_RE = re.compile(r"^[0-9a-fA-F]{16,64}$")
 
 
 def _is_loopback_ip(ip: str) -> bool:
@@ -703,11 +714,6 @@ def register_reticulum_instance_routes(routes, app):
             return None
         return buf.getvalue()
 
-    DISCOVERY_IMPORT_MAX_ZIP_BYTES = 512 * 1024 * 1024
-    DISCOVERY_IMPORT_MAX_MEMBERS = 100_000
-    DISCOVERY_IMPORT_MAX_FILE_BYTES = 64 * 1024
-    DISCOVERY_FILENAME_RE = re.compile(r"^[0-9a-fA-F]{16,64}$")
-
     def _import_discovery_zip(raw: bytes, directory: str) -> dict:
         os.makedirs(directory, exist_ok=True)
         imported = 0
@@ -715,20 +721,87 @@ def register_reticulum_instance_routes(routes, app):
         now = time.time()
         remove_after = float(getattr(InterfaceDiscovery, "THRESHOLD_REMOVE", 7 * 86400))
         with zipfile.ZipFile(io.BytesIO(raw)) as zf:
-            names = [n for n in zf.namelist() if not n.endswith("/")]
-            if len(names) > DISCOVERY_IMPORT_MAX_MEMBERS:
+            archive_infos = zf.infolist()
+            if len(archive_infos) > DISCOVERY_IMPORT_MAX_MEMBERS:
                 raise ValueError("zip contains too many entries")
-            for name in names:
+            infos = [info for info in archive_infos if not info.is_dir()]
+
+            filesystem_stats = None
+            try:
+                filesystem_stats = os.statvfs(directory)
+                allocation_unit = max(int(filesystem_stats.f_frsize), 1)
+            except (AttributeError, OSError, ValueError):
+                allocation_unit = 4096
+
+            def allocated_size(size: int) -> int:
+                if size <= 0:
+                    return 0
+                units = (size + allocation_unit - 1) // allocation_unit
+                return units * allocation_unit
+
+            valid_members = []
+            seen_names = set()
+            declared_expanded_bytes = 0
+            declared_disk_bytes = 0
+            for info in infos:
+                name = info.filename
                 base = os.path.basename(name)
                 # RNS writes flat hexrep filenames. Anything else is unsafe or
                 # not a discovered-interface entry.
                 if base != name or not DISCOVERY_FILENAME_RE.fullmatch(base):
                     skipped += 1
                     continue
+                canonical_name = base.lower()
+                if canonical_name in seen_names:
+                    raise ValueError("zip contains duplicate discovery entries")
+                seen_names.add(canonical_name)
+                valid_members.append((info, base))
+
+                # Metadata provides an early rejection before any writes. Cap
+                # each contribution at what the streaming path will actually
+                # read, then enforce the same limit against real bytes below.
+                declared_member_bytes = min(
+                    int(info.file_size),
+                    DISCOVERY_IMPORT_MAX_FILE_BYTES + 1,
+                )
+                declared_expanded_bytes += declared_member_bytes
+                if declared_expanded_bytes > DISCOVERY_IMPORT_MAX_TOTAL_BYTES:
+                    raise ValueError("zip expands beyond the discovery import limit")
+                if 0 < info.file_size <= DISCOVERY_IMPORT_MAX_FILE_BYTES:
+                    declared_disk_bytes += allocated_size(int(info.file_size))
+
+            if filesystem_stats is not None and filesystem_stats.f_files > 0:
+                required_inodes = len(valid_members) + DISCOVERY_IMPORT_INODE_RESERVE
+                if required_inodes > filesystem_stats.f_favail:
+                    raise ValueError("not enough free space for discovery import")
+
+            if declared_disk_bytes:
+                free_bytes = shutil.disk_usage(directory).free
+                required_bytes = (
+                    declared_disk_bytes + DISCOVERY_IMPORT_DISK_RESERVE_BYTES
+                )
+                if required_bytes > free_bytes:
+                    raise ValueError("not enough free space for discovery import")
+
+            expanded_bytes = 0
+            for info, base in valid_members:
                 # Stream with a bound so a crafted member cannot expand into
-                # unbounded memory even if its declared size lies.
-                with zf.open(name) as member:
-                    payload = member.read(DISCOVERY_IMPORT_MAX_FILE_BYTES + 1)
+                # unbounded memory even if its declared size lies. Count every
+                # validly named payload, including malformed records that are
+                # skipped later, so invalid data cannot evade the work budget.
+                remaining_total = DISCOVERY_IMPORT_MAX_TOTAL_BYTES - expanded_bytes
+                read_limit = (
+                    min(
+                        DISCOVERY_IMPORT_MAX_FILE_BYTES,
+                        remaining_total,
+                    )
+                    + 1
+                )
+                with zf.open(info) as member:
+                    payload = member.read(read_limit)
+                expanded_bytes += len(payload)
+                if expanded_bytes > DISCOVERY_IMPORT_MAX_TOTAL_BYTES:
+                    raise ValueError("zip expands beyond the discovery import limit")
                 if not payload or len(payload) > DISCOVERY_IMPORT_MAX_FILE_BYTES:
                     skipped += 1
                     continue
@@ -755,6 +828,11 @@ def register_reticulum_instance_routes(routes, app):
                 if last_heard != info["last_heard"]:
                     info["last_heard"] = last_heard
                     payload = umsgpack.packb(info)
+                required_bytes = (
+                    allocated_size(len(payload)) + DISCOVERY_IMPORT_DISK_RESERVE_BYTES
+                )
+                if required_bytes > shutil.disk_usage(directory).free:
+                    raise ValueError("not enough free space for discovery import")
                 target = os.path.join(directory, base)
                 tmp = f"{target}.tmp-{os.getpid()}"
                 try:
@@ -794,7 +872,7 @@ def register_reticulum_instance_routes(routes, app):
         try:
             data = await read_json_limited(
                 request,
-                max_bytes=DISCOVERY_IMPORT_MAX_ZIP_BYTES * 2,
+                max_bytes=DISCOVERY_IMPORT_MAX_JSON_BYTES,
             )
         except PayloadTooLargeError:
             return http_payload_too_large()

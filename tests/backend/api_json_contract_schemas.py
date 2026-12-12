@@ -395,6 +395,7 @@ AUTH_STATUS_SCHEMA: dict = {
         "error": {"type": "string"},
         "oidc_enabled": {"type": "boolean"},
         "oidc_display_name": {"type": ["string", "null"]},
+        "setup_token_required": {"type": "boolean"},
         **_DEMO_PUBLIC_STATUS_FIELDS,
     },
     "additionalProperties": False,

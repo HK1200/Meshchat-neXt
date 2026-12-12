@@ -1,0 +1,24 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+    name: {{ include "meshchatnext.fullname" . }}
+    labels:
+        {{- include "meshchatnext.labels" . | nindent 8 }}
+spec:
+    podSelector:
+        matchLabels:
+            {{- include "meshchatnext.selectorLabels" . | nindent 12 }}
+    policyTypes:
+        - Ingress
+    {{- if .Values.networkPolicy.ingressFrom }}
+    ingress:
+        - from:
+              {{- toYaml .Values.networkPolicy.ingressFrom | nindent 14 }}
+          ports:
+              - protocol: TCP
+                port: https
+    {{- else }}
+    ingress: []
+    {{- end }}
+{{- end }}

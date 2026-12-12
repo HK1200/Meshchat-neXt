@@ -115,7 +115,7 @@ def _expected_origin_allowed(request, trusted_cidrs):
             default_port = proxy_port
         forwarded = request.headers.get("X-Forwarded-Host")
         if forwarded:
-            candidates.insert(0, forwarded.split(",")[0].strip())
+            candidates = [forwarded.split(",")[0].strip()]
 
     for auth in candidates:
         if not auth:

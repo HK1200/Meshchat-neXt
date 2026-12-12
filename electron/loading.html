@@ -226,10 +226,10 @@
                 if (btnOpenLogs) {
                     btnOpenLogs.addEventListener("click", async () => {
                         const logsDir = cachedDiagnostics?.paths?.logsDir;
-                        if (!logsDir || !window.electron?.openPath) {
+                        if (!logsDir || !window.electron?.showPathInFolder) {
                             return;
                         }
-                        await window.electron.openPath(logsDir);
+                        await window.electron.showPathInFolder(logsDir);
                     });
                 }
                 if (btnRestartBackend) {

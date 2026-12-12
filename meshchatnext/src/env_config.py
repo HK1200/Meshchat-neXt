@@ -27,6 +27,7 @@ class MeshchatEnv:
     public_dir: str | None = None
     log_dir: str | None = None
     auth: bool = False
+    auth_password: str | None = None
     auth_bypass: bool = False
     auth_page_hint: bool = False
     no_https: bool = False
@@ -59,6 +60,7 @@ class MeshchatEnv:
     repository_extra_pip: str | None = None
     gitea_base_url: str | None = None
     trusted_proxies: str | None = None
+    websocket_allowed_hosts: str | None = None
     bot_reticulum_config_dir: str | None = None
     self_check_probe_path: str | None = None
     debugpy: bool = False
@@ -80,6 +82,7 @@ class MeshchatEnv:
             public_dir=env_str("MESHCHAT_PUBLIC_DIR"),
             log_dir=env_str("MESHCHAT_LOG_DIR"),
             auth=env_bool("MESHCHAT_AUTH"),
+            auth_password=env_str("MESHCHAT_AUTH_PASSWORD"),
             auth_bypass=env_bool("MESHCHAT_AUTH_BYPASS"),
             auth_page_hint=env_bool("MESHCHAT_AUTH_PAGE_HINT"),
             no_https=env_bool("MESHCHAT_NO_HTTPS"),
@@ -112,6 +115,7 @@ class MeshchatEnv:
             repository_extra_pip=env_str("MESHCHAT_REPOSITORY_EXTRA_PIP"),
             gitea_base_url=env_str("MESHCHAT_GITEA_BASE_URL"),
             trusted_proxies=env_str("MESHCHAT_TRUSTED_PROXIES"),
+            websocket_allowed_hosts=env_str("MESHCHAT_WEBSOCKET_ALLOWED_HOSTS"),
             bot_reticulum_config_dir=env_str("MESHCHAT_BOT_RETICULUM_CONFIG_DIR"),
             self_check_probe_path=env_str("MESHCHATNEXT_SELF_CHECK_PROBE_PATH"),
             debugpy=env_bool("MESHCHAT_DEBUGPY"),

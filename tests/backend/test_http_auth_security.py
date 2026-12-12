@@ -15,6 +15,7 @@ from aiohttp_session import setup as setup_session
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
+from meshchatnext.meshchat import _hash_auth_bootstrap_password
 from meshchatnext.src.backend.config_manager import ConfigManager
 from meshchatnext.src.backend.http.middleware import create_auth_middleware
 from tests.backend.conftest import extend_meshchat_middlewares, fetch_api_csrf_headers
@@ -93,6 +94,46 @@ async def test_login_sets_cookie_and_allows_protected_api(mock_app):
 
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("require_loopback_tcp")
+async def test_bootstrap_password_blocks_setup_and_preserves_export(mock_app):
+    password = "cluster-secret-password"
+    mock_app._auth_bootstrap_password_hash = _hash_auth_bootstrap_password(password)
+    mock_app.config.auth_password_hash.set(None)
+    mock_app._apply_auth_bootstrap_runtime()
+    aio_app = _make_aio_app(mock_app, use_https=False)
+
+    async with TestClient(TestServer(aio_app)) as client:
+        headers = await fetch_api_csrf_headers(client)
+        setup = await client.post(
+            "/api/v1/auth/setup",
+            json={"password": "attacker-selected-password"},
+            headers=headers,
+        )
+        assert setup.status == 403
+
+        export = await client.post(
+            "/api/v1/identity/backup/base32",
+            headers=headers,
+        )
+        assert export.status == 401
+
+        login = await client.post(
+            "/api/v1/auth/login",
+            json={"password": password},
+            headers=headers,
+        )
+        assert login.status == 200
+
+        headers = await fetch_api_csrf_headers(client)
+        export = await client.post(
+            "/api/v1/identity/backup/base32",
+            headers=headers,
+        )
+        assert export.status == 200
+        assert (await export.json())["identity_base32"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("require_loopback_tcp")
 async def test_ws_returns_401_without_session_when_auth_enabled(mock_app):
     mock_app.config.auth_enabled.set(True)
     mock_app.config.auth_password_hash.set(
@@ -117,18 +158,61 @@ async def test_logout_clears_session_for_protected_api(mock_app):
 
     async with TestClient(TestServer(aio_app)) as client:
         headers = await fetch_api_csrf_headers(client)
-        await client.post(
+        login = await client.post(
             "/api/v1/auth/login",
             json={"password": pw.decode("utf-8")},
             headers=headers,
         )
+        copied_session_cookie = login.cookies["AIOHTTP_SESSION"].value
         assert (await client.get("/api/v1/database/backups")).status == 200
 
+        control_ws = MagicMock(spec=["close"])
+        control_ws.close = AsyncMock()
+        audio_ws = MagicMock(spec=["close"])
+        audio_ws.close = AsyncMock()
+        mock_app.websocket_clients.append(control_ws)
+        audio_bridge = MagicMock()
+        audio_bridge.clients = {audio_ws}
+        audio_bridge.detach_client.side_effect = audio_bridge.clients.discard
+        mock_app.web_audio_bridge = audio_bridge
+
+        previous_epoch = mock_app._current_auth_session_epoch()
         headers = await fetch_api_csrf_headers(client)
         out = await client.post("/api/v1/auth/logout", headers=headers)
         assert out.status == 200
+        assert mock_app._current_auth_session_epoch() == previous_epoch + 1
 
         assert (await client.get("/api/v1/database/backups")).status == 401
+        copied_cookie_headers = {
+            "Cookie": f"AIOHTTP_SESSION={copied_session_cookie}",
+        }
+        replay = await client.get(
+            "/api/v1/database/backups",
+            headers=copied_cookie_headers,
+        )
+        assert replay.status == 401
+        status = await client.get("/api/v1/auth/status", headers=copied_cookie_headers)
+        assert (await status.json())["authenticated"] is False
+
+        assert control_ws not in mock_app.websocket_clients
+        assert audio_ws not in audio_bridge.clients
+        control_ws.close.assert_awaited_once()
+        audio_ws.close.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("require_loopback_tcp")
+async def test_unauthenticated_logout_does_not_rotate_epoch(mock_app):
+    mock_app.config.auth_enabled.set(True)
+    aio_app = _make_aio_app(mock_app, use_https=False)
+    previous_epoch = mock_app._current_auth_session_epoch()
+
+    async with TestClient(TestServer(aio_app)) as client:
+        headers = await fetch_api_csrf_headers(client)
+        out = await client.post("/api/v1/auth/logout", headers=headers)
+
+    assert out.status == 200
+    assert mock_app._current_auth_session_epoch() == previous_epoch
 
 
 @pytest.mark.asyncio
@@ -207,6 +291,112 @@ async def test_reset_password_exposes_setup_screen(mock_app):
         assert status.status == 200
         body = await status.json()
         assert body["password_set"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("require_loopback_tcp")
+async def test_auth_setup_allows_direct_loopback_without_token(mock_app):
+    mock_app.config.auth_enabled.set(True)
+    mock_app.config.auth_password_hash.set(None)
+    aio_app = _make_aio_app(mock_app, use_https=False)
+
+    async with TestClient(TestServer(aio_app)) as client:
+        headers = await fetch_api_csrf_headers(client)
+        response = await client.post(
+            "/api/v1/auth/setup",
+            json={"password": "local-setup-password"},
+            headers=headers,
+        )
+        assert response.status == 200
+        stored = mock_app.config.auth_password_hash.get()
+        assert bcrypt.checkpw(b"local-setup-password", stored.encode("utf-8"))
+        assert (await client.get("/api/v1/database/backups")).status == 200
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("require_loopback_tcp")
+@pytest.mark.parametrize(
+    "forwarding_header",
+    ("Forwarded", "Via", "X-Forwarded-For", "X-Forwarded-Proto", "X-Real-IP"),
+)
+async def test_auth_setup_requires_token_for_forwarded_request(
+    mock_app,
+    forwarding_header,
+):
+    mock_app.config.auth_enabled.set(True)
+    mock_app.config.auth_password_hash.set(None)
+    aio_app = _make_aio_app(mock_app, use_https=False)
+
+    async with TestClient(TestServer(aio_app)) as client:
+        status = await client.get(
+            "/api/v1/auth/status",
+            headers={forwarding_header: "203.0.113.10"},
+        )
+        assert status.status == 200
+        assert (await status.json())["setup_token_required"] is True
+
+        headers = await fetch_api_csrf_headers(client)
+        headers[forwarding_header] = "203.0.113.10"
+        rejected = await client.post(
+            "/api/v1/auth/setup",
+            json={"password": "proxy-attacker-password"},
+            headers=headers,
+        )
+        assert rejected.status == 403
+        assert mock_app.config.auth_password_hash.get() is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("require_loopback_tcp")
+async def test_auth_setup_requires_single_use_token_on_public_bind(mock_app):
+    mock_app.config.auth_enabled.set(True)
+    mock_app.config.auth_password_hash.set(None)
+    aio_app = _make_aio_app(mock_app, use_https=False)
+    mock_app.listen_host = "0.0.0.0"
+
+    async with TestClient(TestServer(aio_app)) as client:
+        status = await client.get("/api/v1/auth/status")
+        assert status.status == 200
+        status_body = await status.json()
+        assert status_body["setup_token_required"] is True
+        assert "setup_token" not in status_body
+        setup_token = mock_app._auth_setup_token
+        assert setup_token is not None
+
+        headers = await fetch_api_csrf_headers(client)
+        missing = await client.post(
+            "/api/v1/auth/setup",
+            json={"password": "remote-setup-password"},
+            headers=headers,
+        )
+        assert missing.status == 403
+        assert mock_app.config.auth_password_hash.get() is None
+
+        headers = await fetch_api_csrf_headers(client)
+        accepted = await client.post(
+            "/api/v1/auth/setup",
+            json={
+                "password": "remote-setup-password",
+                "setup_token": setup_token,
+            },
+            headers=headers,
+        )
+        assert accepted.status == 200
+        assert mock_app._auth_setup_token is None
+        assert (await client.get("/api/v1/database/backups")).status == 200
+
+        mock_app.config.auth_password_hash.set(None)
+        headers = await fetch_api_csrf_headers(client)
+        replayed = await client.post(
+            "/api/v1/auth/setup",
+            json={
+                "password": "attacker-password",
+                "setup_token": setup_token,
+            },
+            headers=headers,
+        )
+        assert replayed.status == 403
+        assert mock_app.config.auth_password_hash.get() is None
 
 
 @pytest.mark.asyncio

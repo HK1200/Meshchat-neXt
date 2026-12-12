@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import ipaddress
 import json
 import logging
 import secrets
@@ -52,6 +53,7 @@ OIDC_METADATA_CACHE_TTL = 300
 OIDC_JWKS_CACHE_TTL = 300
 OIDC_ALLOWED_ALGS = frozenset({"RS256", "ES256", "EdDSA"})
 OIDC_LEEWAY_SECONDS = 60
+OIDC_ALLOW_INSECURE_HTTP_ENV = "MESHCHAT_OIDC_ALLOW_INSECURE_HTTP"
 
 _B64URL_ALPHABET = frozenset(
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_",
@@ -85,6 +87,7 @@ OIDC_ENV_VARS = (
     "MESHCHAT_OIDC_CLIENT_SECRET",
     "MESHCHAT_OIDC_DISPLAY_NAME",
     "MESHCHAT_OIDC_SCOPES",
+    OIDC_ALLOW_INSECURE_HTTP_ENV,
 )
 
 
@@ -162,12 +165,40 @@ def oidc_ready(settings: OidcSettings) -> bool:
     return bool(settings.enabled and settings.issuer and settings.client_id)
 
 
+def _validate_transport(parsed, *, field: str, issuer: str | None = None) -> None:
+    scheme = parsed.scheme.lower()
+    if scheme == "https":
+        return
+    if scheme != "http":
+        raise OidcConfigError(f"{field} must use https")
+    if issuer and urlparse(issuer).scheme.lower() == "https":
+        raise OidcConfigError(
+            f"{field} must use https when the OIDC issuer uses https",
+        )
+    if not env_bool(OIDC_ALLOW_INSECURE_HTTP_ENV):
+        raise OidcConfigError(
+            f"{field} must use https; {OIDC_ALLOW_INSECURE_HTTP_ENV} permits "
+            "http only for loopback development",
+        )
+    try:
+        address = ipaddress.ip_address(parsed.hostname)
+    except ValueError as exc:
+        raise OidcConfigError(
+            f"{field} may use http only with a literal loopback address",
+        ) from exc
+    if not address.is_loopback:
+        raise OidcConfigError(
+            f"{field} may use http only with a literal loopback address",
+        )
+
+
 def validate_issuer_url(raw: str | None) -> str:
     """Normalize an issuer (or pasted discovery URL) to its canonical form.
 
-    Rejects non-http(s) schemes, userinfo, missing hosts, query, fragment,
-    and embedded whitespace so the stored value is always a clean origin.
-    Accepts a full discovery document URL and strips the well-known suffix.
+    Requires HTTPS except for explicitly enabled literal-loopback development.
+    Rejects userinfo, missing hosts, query, fragment, and embedded whitespace
+    so the stored value is always a clean origin. Accepts a full discovery
+    document URL and strips the well-known suffix.
     """
     if not raw or not isinstance(raw, str):
         raise OidcConfigError("OIDC issuer URL is required")
@@ -178,13 +209,12 @@ def validate_issuer_url(raw: str | None) -> str:
         raise OidcConfigError("OIDC issuer URL contains invalid characters")
     parsed = urlparse(text)
     scheme = parsed.scheme.lower()
-    if scheme not in ("http", "https"):
-        raise OidcConfigError("OIDC issuer URL must be http or https")
     if parsed.username or parsed.password or "@" in (parsed.netloc or ""):
         raise OidcConfigError("OIDC issuer URL must not contain credentials")
     host = parsed.hostname
     if not host:
         raise OidcConfigError("OIDC issuer URL is missing a host")
+    _validate_transport(parsed, field="OIDC issuer URL")
     if parsed.query or parsed.fragment:
         raise OidcConfigError("OIDC issuer URL must not contain query or fragment")
     try:
@@ -286,16 +316,30 @@ def _b64url_int(text: str, *, field: str) -> int:
     return int.from_bytes(raw, "big")
 
 
-def _validate_endpoint_url(url, *, field: str) -> str:
+def _validate_endpoint_url(
+    url,
+    *,
+    field: str,
+    issuer: str | None = None,
+) -> str:
     if not isinstance(url, str) or not url:
         raise OidcConfigError(f"OIDC provider metadata is missing {field}")
     parsed = urlparse(url)
-    if parsed.scheme.lower() not in ("http", "https"):
-        raise OidcConfigError(f"OIDC provider {field} must be http or https")
     if parsed.username or parsed.password or "@" in (parsed.netloc or ""):
         raise OidcConfigError(f"OIDC provider {field} must not contain credentials")
     if not parsed.hostname:
         raise OidcConfigError(f"OIDC provider {field} is missing a host")
+    _validate_transport(
+        parsed,
+        field=f"OIDC provider {field}",
+        issuer=issuer,
+    )
+    try:
+        _ = parsed.port
+    except ValueError as exc:
+        raise OidcConfigError(
+            f"OIDC provider {field} has an invalid port",
+        ) from exc
     return url
 
 
@@ -307,11 +351,16 @@ async def _fetch_json(
     error_cls: type[OidcError] = OidcFetchError,
     **kwargs,
 ) -> dict:
+    _validate_endpoint_url(url, field=feature)
     ensure_outbound_http_allowed(config, feature=feature)
     timeout = aiohttp.ClientTimeout(total=OIDC_FETCH_TIMEOUT_SECONDS)
     try:
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.request(url=url, **kwargs) as resp:
+            async with session.request(
+                url=url,
+                allow_redirects=False,
+                **kwargs,
+            ) as resp:
                 body = await resp.content.read(OIDC_MAX_RESPONSE_BYTES + 1)
                 if len(body) > OIDC_MAX_RESPONSE_BYTES:
                     raise error_cls(f"{feature} response too large")
@@ -347,14 +396,17 @@ async def fetch_discovery(config, issuer: str) -> dict:
         "authorization_endpoint": _validate_endpoint_url(
             data.get("authorization_endpoint"),
             field="authorization_endpoint",
+            issuer=issuer,
         ),
         "token_endpoint": _validate_endpoint_url(
             data.get("token_endpoint"),
             field="token_endpoint",
+            issuer=issuer,
         ),
         "jwks_uri": _validate_endpoint_url(
             data.get("jwks_uri"),
             field="jwks_uri",
+            issuer=issuer,
         ),
     }
 

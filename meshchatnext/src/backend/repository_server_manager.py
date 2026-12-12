@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import html
 import http.server
 import json
@@ -26,6 +27,10 @@ from meshchatnext.src.path_utils import safe_basename
 logger = logging.getLogger(__name__)
 
 _PYPI_USER_AGENT = "MeshchatNextRepositoryBundler/1 (+https://github.com/)"
+_PYPI_ARTIFACT_HOST = "files.pythonhosted.org"
+_PYPI_WHEEL_MAX_BYTES = 2 * 1024 * 1024 * 1024
+_PYPI_DOWNLOAD_CHUNK_BYTES = 1024 * 1024
+_SHA256_RE = re.compile(r"[0-9a-f]{64}")
 
 _MESHCHATNEXT_BUNDLE_PIP_NAME = "meshchat-next"
 
@@ -139,14 +144,81 @@ def _pypi_pick_wheel_entry(urls: list[dict[str, Any]]) -> dict[str, Any] | None:
     return wheels[0]
 
 
-def _download_http_to_file(url: str, dest_path: Path, timeout: float = 900.0) -> None:
-    req = urllib.request.Request(url, headers={"User-Agent": _PYPI_USER_AGENT})  # noqa: S310 - PyPI artifact URL
+def _is_allowed_pypi_artifact_url(url: str) -> bool:
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        port = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme.lower() == "https"
+        and parsed.hostname == _PYPI_ARTIFACT_HOST
+        and parsed.username is None
+        and parsed.password is None
+        and port in (None, 443)
+        and parsed.path.startswith("/packages/")
+        and parsed.path.lower().endswith(".whl")
+        and not parsed.query
+        and not parsed.fragment
+    )
+
+
+class _PyPIArtifactRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not _is_allowed_pypi_artifact_url(newurl):
+            raise urllib.error.URLError("unsafe PyPI artifact redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _download_http_to_file(
+    url: str,
+    dest_path: Path,
+    *,
+    expected_sha256: str,
+    expected_size: int,
+    timeout: float = 900.0,
+) -> None:
+    expected_sha256 = expected_sha256.strip().lower()
+    if not _is_allowed_pypi_artifact_url(url):
+        raise ValueError("unsafe PyPI artifact URL")
+    if not _SHA256_RE.fullmatch(expected_sha256):
+        raise ValueError("invalid PyPI wheel sha256")
+    if (
+        not isinstance(expected_size, int)
+        or isinstance(expected_size, bool)
+        or expected_size <= 0
+        or expected_size > _PYPI_WHEEL_MAX_BYTES
+    ):
+        raise ValueError("invalid PyPI wheel size")
+
+    req = urllib.request.Request(url, headers={"User-Agent": _PYPI_USER_AGENT})  # noqa: S310 - validated HTTPS PyPI artifact URL
+    opener = urllib.request.build_opener(_PyPIArtifactRedirectHandler())
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     part = dest_path.with_name(dest_path.name + ".part")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - PyPI artifact URL
-            data = resp.read()
-        part.write_bytes(data)
+        digest = hashlib.sha256()
+        downloaded = 0
+        with opener.open(req, timeout=timeout) as resp:
+            final_url = str(resp.geturl() or "")
+            if not _is_allowed_pypi_artifact_url(final_url):
+                raise ValueError("unsafe final PyPI artifact URL")
+            with part.open("wb") as output:
+                while True:
+                    remaining = expected_size - downloaded
+                    chunk = resp.read(min(_PYPI_DOWNLOAD_CHUNK_BYTES, remaining + 1))
+                    if not chunk:
+                        break
+                    downloaded += len(chunk)
+                    if downloaded > expected_size:
+                        raise ValueError("PyPI wheel exceeds metadata size")
+                    digest.update(chunk)
+                    output.write(chunk)
+        if downloaded != expected_size:
+            raise ValueError(
+                f"PyPI wheel size mismatch: got {downloaded}, expected {expected_size}"
+            )
+        if digest.hexdigest() != expected_sha256:
+            raise ValueError("PyPI wheel sha256 mismatch")
         part.replace(dest_path)
     finally:
         if part.is_file():
@@ -174,11 +246,35 @@ def _download_wheel_via_pypi_index(
         return False, "pypi_no_wheel_file"
     url = str(entry.get("url") or "")
     fn = str(entry.get("filename") or "")
-    if not url or not fn.endswith(".whl"):
+    if not url or not fn.endswith(".whl") or safe_basename(fn) != fn:
         return False, "pypi_bad_wheel_entry"
+    if not _is_allowed_pypi_artifact_url(url):
+        return False, "pypi_bad_artifact_url"
+    digests = entry.get("digests")
+    expected_sha256 = (
+        str(digests.get("sha256") or "").strip().lower()
+        if isinstance(digests, dict)
+        else ""
+    )
+    if not _SHA256_RE.fullmatch(expected_sha256):
+        return False, "pypi_missing_sha256"
+    expected_size = entry.get("size")
+    if (
+        not isinstance(expected_size, int)
+        or isinstance(expected_size, bool)
+        or expected_size <= 0
+        or expected_size > _PYPI_WHEEL_MAX_BYTES
+    ):
+        return False, "pypi_bad_wheel_size"
     target = dest / fn
     try:
-        _download_http_to_file(url, target, timeout=timeout)
+        _download_http_to_file(
+            url,
+            target,
+            expected_sha256=expected_sha256,
+            expected_size=expected_size,
+            timeout=timeout,
+        )
     except Exception as e:
         return False, str(e)[:2000]
     return True, None

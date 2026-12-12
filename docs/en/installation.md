@@ -390,7 +390,8 @@ Common flags and environment variables:
 | --ssl-key                  | MESHCHAT_SSL_KEY                        | auto                           | TLS private key path                                                                   |
 | --headless                 | MESHCHAT_HEADLESS                       | false                          | Do not open a browser                                                                  |
 | --auth                     | MESHCHAT_AUTH                           | false                          | Require password auth for the UI                                                       |
-| --reset-password           | MESHCHAT_RESET_PASSWORD                 | false                          | Clear the stored password hash so a new one can be set in the UI                       |
+| --reset-password           | MESHCHAT_RESET_PASSWORD                 | false                          | Clear the password hash; remote setup then requires the single-use console token       |
+| (env only)                 | MESHCHAT_AUTH_PASSWORD                  | none                           | Seed an initial password of at least 8 characters and enable auth without public setup |
 | --storage-dir              | MESHCHAT_STORAGE_DIR                    | ./storage                      | Application data directory                                                             |
 | --public-dir               | MESHCHAT_PUBLIC_DIR                     | auto/bundled                   | Frontend files. Needed for source installs without bundled assets.                     |
 | --reticulum-config-dir     | MESHCHAT_RETICULUM_CONFIG_DIR           | ~/.reticulum                   | Reticulum configuration                                                                |
@@ -447,6 +448,7 @@ The next group disables real security controls. They exist for tests and develop
 | (env only) | MESHCHAT_DISABLE_CSRF      | false   | Disable CSRF validation on mutating API calls  |
 | (env only) | MESHCHAT_AUTH_BYPASS       | false   | Skip UI authentication entirely                |
 | (env only) | MESHCHAT_SKIP_STORAGE_LOCK | false   | Do not take the exclusive single-instance lock |
+| (env only) | MESHCHAT_OIDC_ALLOW_INSECURE_HTTP | false | Allow HTTP OIDC endpoints at literal loopback IPs only |
 
 CLI flags override environment variables when both are set.
 

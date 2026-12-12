@@ -8,6 +8,7 @@ from meshchatnext.src.backend.websocket_config_guard import (
     WEBSOCKET_READ_TYPES,
     sanitize_websocket_config_update,
     websocket_origin_allowed,
+    websocket_request_host_allowed,
     websocket_type_requires_auth,
 )
 
@@ -102,6 +103,78 @@ def test_websocket_origin_honors_forwarded_host_behind_trusted_proxy():
         forwarded_host="chat.example",
     )
     assert websocket_origin_allowed(untrusted, "127.0.0.1/32") is False
+
+
+def test_websocket_host_rejects_dns_rebinding_authority():
+    rebound = _WsRequest(
+        host="attacker.example:8000",
+        origin="http://attacker.example:8000",
+    )
+    assert websocket_request_host_allowed(rebound, listen_host="127.0.0.1") is False
+
+    local = _WsRequest(
+        host="127.0.0.1:8000",
+        origin="http://127.0.0.1:8000",
+    )
+    assert websocket_request_host_allowed(local, listen_host="127.0.0.1") is True
+
+
+def test_websocket_wildcard_bind_allows_literals_and_explicit_public_hosts():
+    literal = _WsRequest(
+        host="192.168.1.20:8000",
+        origin="http://192.168.1.20:8000",
+    )
+    assert websocket_request_host_allowed(literal, listen_host="0.0.0.0") is True
+
+    public = _WsRequest(
+        host="chat.example:8000",
+        origin="http://chat.example:8000",
+    )
+    assert websocket_request_host_allowed(public, listen_host="0.0.0.0") is False
+    assert (
+        websocket_request_host_allowed(
+            public,
+            listen_host="0.0.0.0",
+            allowed_public_hosts="chat.example",
+        )
+        is True
+    )
+    suffix = _WsRequest(
+        host="chat.example.attacker.test:8000",
+        origin="http://chat.example.attacker.test:8000",
+    )
+    assert (
+        websocket_request_host_allowed(
+            suffix,
+            listen_host="0.0.0.0",
+            allowed_public_hosts="chat.example",
+        )
+        is False
+    )
+
+
+def test_trusted_proxy_authority_cannot_fall_back_to_host():
+    req = _WsRequest(
+        host="attacker.example",
+        scheme="https",
+        origin="https://attacker.example",
+        remote="127.0.0.1",
+        forwarded_host="chat.example",
+        forwarded_proto="https",
+    )
+    assert (
+        websocket_request_host_allowed(
+            req,
+            listen_host="127.0.0.1",
+            allowed_public_hosts="chat.example",
+            trusted_proxy_cidrs="127.0.0.1/32",
+        )
+        is True
+    )
+    assert websocket_origin_allowed(req, "127.0.0.1/32") is False
+
+    req.headers["Origin"] = "https://chat.example"
+    assert websocket_origin_allowed(req, "127.0.0.1/32") is True
 
 
 def test_websocket_origin_allows_vite_dev_proxy_via_forwarded_host():

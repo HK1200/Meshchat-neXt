@@ -21,6 +21,7 @@ const path = require("node:path");
 
 const { createBackendProcessManager } = require("./backendProcess");
 const backendTrust = require("./backendTrust").createBackendTrust();
+const { createDatabaseRestoreController } = require("./databaseRestoreAuthorization");
 const { readPackagedAppVersion } = require("./appVersion");
 const { buildRelaunchOptions } = require("./relaunchOptions");
 const { getCrashRecoveryInfo } = require("./offlineRecovery");
@@ -114,6 +115,7 @@ var isQuiting = false;
 
 // backend child process (managed by backendProcess.js)
 var backendManager = null;
+var databaseRestoreController = null;
 
 // store integrity status
 var integrityStatus = {
@@ -366,11 +368,11 @@ trustedIpcHandle("open-backend-crash-report", async () => {
     return { ok: true };
 });
 
-trustedIpcHandle("crash-recovery-info", () => {
+trustedIpcHandle("crash-recovery-info", (event) => {
     const manager = getBackendManager();
     const lastCrash = manager.getLastCrash() || {};
     const logs = manager.getJoinedLogs();
-    return getCrashRecoveryInfo({
+    const info = getCrashRecoveryInfo({
         storageDir: getDefaultStorageDir(),
         reticulumConfigDir: getDefaultReticulumConfigDir(),
         platform: process.platform,
@@ -380,41 +382,22 @@ trustedIpcHandle("crash-recovery-info", () => {
         exitCode: lastCrash.code != null ? lastCrash.code : null,
         exitSignal: lastCrash.signal || null,
     });
+    const restoreToken = getDatabaseRestoreController().issueRestoreCapability(
+        info.preferredBackup && info.preferredBackup.path,
+        event.sender.id
+    );
+    if (restoreToken) {
+        info.preferredBackup = { ...info.preferredBackup, restoreToken };
+    }
+    return info;
 });
 
-trustedIpcHandle("restore-database-backup", async (_event, backupPath) => {
-    if (!backupPath || typeof backupPath !== "string") {
-        return { ok: false, error: "No backup path provided." };
-    }
-    const ctx = {
-        app,
-        getDefaultStorageDir,
-        getDefaultReticulumConfigDir,
-        getUserProvidedArguments,
-    };
-    const { isAllowedShellPath } = require("./shellPathGuard");
-    if (!isAllowedShellPath(backupPath, ctx)) {
-        return { ok: false, error: "Backup path is not allowed." };
-    }
-    if (!fs.existsSync(backupPath)) {
-        return { ok: false, error: "Backup file was not found." };
-    }
-    return await getBackendManager().runMaintenanceTask(["--restore-db", backupPath]);
+trustedIpcHandle("restore-database-backup", async (event, restoreToken) => {
+    return await getDatabaseRestoreController().restoreDatabaseBackup(restoreToken, event.sender.id);
 });
 
-trustedIpcHandle("pick-database-backup", async () => {
-    const win = getDialogParentWindow();
-    if (!win) {
-        return null;
-    }
-    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
-        properties: ["openFile"],
-        filters: [{ name: "Meshchat neXt backup", extensions: ["zip"] }],
-    });
-    if (canceled || !filePaths || filePaths.length === 0) {
-        return null;
-    }
-    return filePaths[0];
+trustedIpcHandle("pick-database-backup", async (event) => {
+    return await getDatabaseRestoreController().pickDatabaseBackup(event.sender.id);
 });
 
 // add support for showing an alert window via ipc
@@ -590,22 +573,6 @@ trustedIpcHandle("showPathInFolder", (event, targetPath) => {
         return;
     }
     shell.showItemInFolder(targetPath);
-});
-
-trustedIpcHandle("open-path", (event, targetPath) => {
-    const ctx = {
-        app,
-        getDefaultStorageDir,
-        getDefaultReticulumConfigDir,
-        getUserProvidedArguments,
-    };
-    // openPath executes the target, so unlike reveal-in-folder it is limited
-    // to app-owned storage/config roots and Meshchat neXt exchange folders.
-    if (!isAllowedShellPath(targetPath, ctx, { broadRoots: false })) {
-        console.warn("open-path denied (path outside allowed directories)");
-        return "Path is not allowed";
-    }
-    return shell.openPath(targetPath);
 });
 
 trustedIpcHandle("pick-file", async () => {
@@ -965,6 +932,17 @@ function getBackendManager() {
         });
     }
     return backendManager;
+}
+
+function getDatabaseRestoreController() {
+    if (!databaseRestoreController) {
+        databaseRestoreController = createDatabaseRestoreController({
+            dialog,
+            getParentWindow: getDialogParentWindow,
+            runRestore: (backupPath) => getBackendManager().runMaintenanceTask(["--restore-db", backupPath]),
+        });
+    }
+    return databaseRestoreController;
 }
 
 function getCloseSettings() {

@@ -81,7 +81,7 @@ final class LocalBackendAuth {
             .url(LOCAL_BACKEND_ORIGIN + "/.well-known/meshchat-android-auth?nonce=" + nonce)
             .build();
         try (
-            Response response = LocalhostTrustOkHttpClient.get().newBuilder()
+            Response response = LocalhostTrustOkHttpClient.ownershipProbe().newBuilder()
                 .callTimeout(3, java.util.concurrent.TimeUnit.SECONDS)
                 .build().newCall(request).execute()
         ) {
@@ -120,9 +120,7 @@ final class LocalBackendAuth {
 
     static synchronized boolean trustLocalCertificate(X509Certificate certificate) {
         if (pinnedCertificateSha256 == null) {
-            // The nonce/HMAC ownership probe establishes the first pin without
-            // sending the capability to the candidate listener.
-            return true;
+            return false;
         }
         return certificateMatchesPin(certificate);
     }

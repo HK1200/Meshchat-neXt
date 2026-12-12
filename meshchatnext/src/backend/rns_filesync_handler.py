@@ -822,7 +822,9 @@ class RnsFilesyncHandler:
         save_json(self._settings_path, payload, sort_keys=True)
 
     def _load_permissions(self) -> PermissionStore:
-        permissions = PermissionStore()
+        # Meshchat shares must fail closed until the operator explicitly
+        # configures peer rules or disables enforcement in the Sharing UI.
+        permissions = PermissionStore(enforce=True)
         enforce_override: bool | None = None
         if os.path.isfile(self._acl_path):
             try:

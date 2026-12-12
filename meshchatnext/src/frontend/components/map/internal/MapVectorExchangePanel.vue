@@ -114,7 +114,7 @@
 <script>
 import { readGeoJsonToFeatures } from "../../../js/mapExchange/geoJsonCodec.js";
 import { readKmlToFeatures } from "../../../js/mapExchange/kmlCodec.js";
-import { readKmzToFeatures } from "../../../js/mapExchange/kmzCodec.js";
+import { assertKmzCompressedSize, readKmzToFeatures } from "../../../js/mapExchange/kmzCodec.js";
 import { readGpxToFeatures } from "../../../js/mapExchange/gpxCodec.js";
 
 export default {
@@ -198,6 +198,7 @@ export default {
                 return;
             }
             try {
+                assertKmzCompressedSize(file.size);
                 const buf = await this.readFileArrayBuffer(file);
                 const features = await readKmzToFeatures(buf, "EPSG:3857");
                 this.$emit("import-features", { features, merge: this.mergeImport });

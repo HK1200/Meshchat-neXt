@@ -1,3 +1,4 @@
+{{- include "meshchatnext.validateExposure" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -37,6 +38,15 @@ spec:
                         containerPort: 8000
                         protocol: TCP
                   env:
+                      {{- with .Values.auth.existingSecret }}
+                      - name: MESHCHAT_AUTH
+                        value: "1"
+                      - name: MESHCHAT_AUTH_PASSWORD
+                        valueFrom:
+                            secretKeyRef:
+                                name: {{ . | quote }}
+                                key: {{ $.Values.auth.passwordKey | quote }}
+                      {{- end }}
                       {{- range $k, $v := .Values.env }}
                       - name: {{ $k }}
                         value: {{ $v | quote }}

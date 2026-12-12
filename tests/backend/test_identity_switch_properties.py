@@ -183,7 +183,7 @@ async def test_hotswap_broadcast_requires_reauth_when_auth_enabled(
     app.teardown_identity = MagicMock()
     mock_ctx = MagicMock()
     mock_ctx.config.display_name.get.return_value = "User"
-    mock_ctx.config.auth_enabled.get.return_value = True
+    mock_ctx.config.auth_enabled.get.return_value = False
     app.setup_identity = MagicMock(
         side_effect=lambda _id: setattr(app, "current_context", mock_ctx),
     )
@@ -198,8 +198,63 @@ async def test_hotswap_broadcast_requires_reauth_when_auth_enabled(
         await app.hotswap_identity(new_hash)
 
     payload = json.loads(app.websocket_broadcast.call_args[0][0])
+    assert app.current_context.config.auth_enabled.get() is False
     assert payload["type"] == "identity_switched"
     assert payload["requires_reauth"] is True
+
+
+@pytest.mark.asyncio
+async def test_hotswap_revokes_authenticated_control_and_audio_before_setup(
+    mock_rns,
+    temp_dir,
+):
+    app = ReticulumMeshChat(
+        identity=mock_rns["id_instance"],
+        storage_dir=temp_dir,
+        reticulum_config_dir=temp_dir,
+        auth_enabled=True,
+    )
+    app.config.auth_enabled.get.return_value = True
+    app.websocket_broadcast = AsyncMock()
+    app.teardown_identity = MagicMock()
+
+    class Socket:
+        def __init__(self):
+            self.close = AsyncMock()
+
+    control = Socket()
+    audio = Socket()
+    app.websocket_clients.append(control)
+    app.web_audio_clients.append(audio)
+
+    bridge = MagicMock()
+    bridge.clients = {audio}
+    bridge.detach_client.side_effect = bridge.clients.discard
+    app.web_audio_bridge = bridge
+
+    new_hash = "ed" * 16
+    _write_identity_tree(temp_dir, new_hash, b"key")
+    new_id = MagicMock()
+    new_id.hash = bytes.fromhex(new_hash)
+    mock_rns["Identity"].from_file.return_value = new_id
+    mock_ctx = MagicMock()
+    mock_ctx.config.display_name.get.return_value = "User"
+    mock_ctx.config.auth_enabled.get.return_value = True
+
+    def setup_identity(_identity):
+        assert control not in app.websocket_clients
+        assert audio not in app.web_audio_clients
+        assert audio not in bridge.clients
+        app.current_context = mock_ctx
+
+    app.setup_identity = MagicMock(side_effect=setup_identity)
+
+    with patch("meshchatnext.meshchat.asyncio.sleep", new=AsyncMock()):
+        assert await app.hotswap_identity(new_hash) is True
+
+    control.close.assert_awaited_once()
+    audio.close.assert_awaited_once()
+    bridge.detach_client.assert_called_once_with(audio)
 
 
 @pytest.mark.asyncio

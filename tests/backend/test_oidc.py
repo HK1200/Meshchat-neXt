@@ -168,14 +168,55 @@ def test_issuer_url_strips_discovery_suffix():
 
 
 def test_issuer_url_keeps_nondefault_port():
-    assert validate_issuer_url("http://localhost:9000") == "http://localhost:9000"
+    assert (
+        validate_issuer_url("https://idp.example.com:8443")
+        == "https://idp.example.com:8443"
+    )
 
 
 def test_issuer_url_strips_default_port():
     assert (
         validate_issuer_url("https://idp.example.com:443") == "https://idp.example.com"
     )
-    assert validate_issuer_url("http://idp.example.com:80") == "http://idp.example.com"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "http://idp.example.com",
+        "http://127.0.0.1:9000",
+        "http://[::1]:9000",
+    ],
+)
+def test_issuer_url_rejects_cleartext_by_default(raw):
+    with pytest.raises(OidcConfigError, match="must use https"):
+        validate_issuer_url(raw)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "http://idp.example.com",
+        "http://localhost:9000",
+        "http://192.0.2.10:9000",
+    ],
+)
+def test_issuer_url_opt_in_rejects_nonliteral_loopback(raw, monkeypatch):
+    monkeypatch.setenv(oidc.OIDC_ALLOW_INSECURE_HTTP_ENV, "true")
+    with pytest.raises(OidcConfigError, match="literal loopback"):
+        validate_issuer_url(raw)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("http://127.0.0.1:9000/", "http://127.0.0.1:9000"),
+        ("http://[::1]:8080/app", "http://[::1]:8080/app"),
+    ],
+)
+def test_issuer_url_opt_in_allows_literal_loopback(raw, expected, monkeypatch):
+    monkeypatch.setenv(oidc.OIDC_ALLOW_INSECURE_HTTP_ENV, "true")
+    assert validate_issuer_url(raw) == expected
 
 
 @pytest.mark.parametrize(
@@ -202,8 +243,56 @@ def test_issuer_url_rejects_malformed(raw):
         validate_issuer_url(raw)
 
 
-def test_issuer_url_ipv6():
-    assert validate_issuer_url("http://[::1]:8080/app") == "http://[::1]:8080/app"
+def test_metadata_rejects_https_to_http_downgrade(monkeypatch):
+    monkeypatch.setenv(oidc.OIDC_ALLOW_INSECURE_HTTP_ENV, "true")
+    with pytest.raises(OidcConfigError, match="issuer uses https"):
+        oidc._validate_endpoint_url(
+            "http://127.0.0.1:8080/token",
+            field="token_endpoint",
+            issuer="https://idp.example.com",
+        )
+
+
+@pytest.mark.asyncio
+async def test_fetch_json_rejects_redirects(monkeypatch):
+    class Response:
+        status = 302
+
+        class Content:
+            @staticmethod
+            async def read(_limit):
+                return b""
+
+        content = Content()
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+    class Session:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def request(self, **kwargs):
+            assert kwargs["allow_redirects"] is False
+            return Response()
+
+    monkeypatch.setattr(oidc.aiohttp, "ClientSession", Session)
+    with pytest.raises(oidc.OidcFetchError, match="status 302"):
+        await oidc._fetch_json(
+            None,
+            "https://idp.example.com/.well-known/openid-configuration",
+            feature="OIDC discovery",
+            method="GET",
+        )
 
 
 # settings loading
@@ -798,7 +887,8 @@ class MockIdP:
 
 
 @pytest.fixture
-async def idp():
+async def idp(monkeypatch):
+    monkeypatch.setenv(oidc.OIDC_ALLOW_INSECURE_HTTP_ENV, "true")
     mock = MockIdP()
     server = TestServer(mock.app)
     await server.start_server()
@@ -1031,7 +1121,8 @@ async def test_oidc_privacy_mode_blocks(mock_app, idp):
 
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("require_loopback_tcp")
-async def test_oidc_login_discovery_failure(mock_app):
+async def test_oidc_login_discovery_failure(mock_app, monkeypatch):
+    monkeypatch.setenv(oidc.OIDC_ALLOW_INSECURE_HTTP_ENV, "true")
     _enable_oidc(mock_app, "http://127.0.0.1:1")  # nothing listening
     aio_app = _make_aio_app(mock_app)
     async with TestClient(TestServer(aio_app)) as client:

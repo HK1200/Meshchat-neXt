@@ -358,6 +358,53 @@ async def test_protected_routes_401_when_auth_enabled(mock_app):
 
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("require_loopback_tcp")
+async def test_startup_auth_rejects_plugin_install_with_public_csrf(mock_app):
+    mock_app.auth_enabled_initial = True
+    mock_app.config.auth_enabled.set(False)
+    aio_app = _make_aio_app(mock_app)
+
+    with patch.object(mock_app.plugin_manager, "install_from_zip_bytes") as install:
+        async with TestClient(TestServer(aio_app)) as client:
+            headers = await fetch_api_csrf_headers(client)
+            response = await client.post(
+                "/api/v1/plugins/install",
+                data=b"attacker-controlled-plugin",
+                headers=headers,
+            )
+
+    assert response.status == 401
+    install.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_startup_auth_rejects_disable_without_clearing_password(mock_app):
+    mock_app.auth_enabled_initial = True
+    mock_app.config.auth_enabled.set(False)
+    mock_app.config.auth_password_hash.set("existing-password-hash")
+
+    with pytest.raises(ValueError, match="required by startup configuration"):
+        await mock_app.update_config({"auth_enabled": False})
+
+    assert mock_app.config.auth_enabled.get() is False
+    assert mock_app.config.auth_password_hash.get() == "existing-password-hash"
+    assert mock_app.auth_enabled is True
+
+
+@pytest.mark.asyncio
+async def test_stored_auth_can_be_disabled_without_startup_override(mock_app):
+    mock_app.auth_enabled_initial = False
+    mock_app.config.auth_enabled.set(True)
+    mock_app.config.auth_password_hash.set("existing-password-hash")
+
+    await mock_app.update_config({"auth_enabled": False})
+
+    assert mock_app.config.auth_enabled.get() is False
+    assert mock_app.config.auth_password_hash.get() is None
+    assert mock_app.auth_enabled is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("require_loopback_tcp")
 async def test_auth_setup_rejected_once_password_exists(mock_app):
     _enable_password_auth(mock_app)
     aio_app = _make_aio_app(mock_app)

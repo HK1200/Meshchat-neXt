@@ -115,7 +115,7 @@ Meshchat neXt defaults toward secure local operation:
 
 The project includes extensive automated tests around auth and sessions. Even so, exposing Meshchat neXt directly to the public internet is not recommended without additional hardening.
 
-Password reset is available with --reset-password or MESHCHAT_RESET_PASSWORD=true, which clears the stored bcrypt hash so you can set a new password in the UI.
+Password reset is available with --reset-password or MESHCHAT_RESET_PASSWORD=true. It clears the stored bcrypt hash; setup over a non-loopback listener then requires the single-use token printed by the server before a new password can be set.
 
 ## Build and packaging
 

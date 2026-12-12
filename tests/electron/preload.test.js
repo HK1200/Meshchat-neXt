@@ -54,6 +54,11 @@ describe("electron/preload", () => {
         loadPreloadWithElectronMock(mockElectron);
         expect(exposeInMainWorld).toHaveBeenCalledWith("electron", expect.any(Object));
         const api = exposeInMainWorld.mock.calls[0][1];
+        expect(api.openPath).toBeUndefined();
+
+        await api.showPathInFolder("/downloads/Meshchat neXt/file.bin");
+        expect(invoke).toHaveBeenCalledWith("showPathInFolder", "/downloads/Meshchat neXt/file.bin");
+
         invoke.mockResolvedValueOnce("9.9.9");
         await expect(api.appVersion()).resolves.toBe("9.9.9");
         expect(invoke).toHaveBeenCalledWith("app-version");

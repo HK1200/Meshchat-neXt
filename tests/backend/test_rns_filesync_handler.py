@@ -189,6 +189,8 @@ def test_start_stop_and_teardown(mock_service_cls, handler):
     kwargs = mock_service_cls.call_args.kwargs
     assert kwargs["own_reticulum"] is False
     assert kwargs["reticulum"] is handler.reticulum
+    assert kwargs["permissions"].enabled is True
+    assert not kwargs["permissions"].can_connect("ff" * 16)
     service.start.assert_called_once()
 
     assert handler.list_peers()[0]["peer_id"] == "ee" * 16

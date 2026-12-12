@@ -4,7 +4,7 @@ import json
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from aiohttp import web
+from aiohttp import WSMsgType, WSServerHandshakeError, web
 from aiohttp.test_utils import TestClient, TestServer
 
 pytestmark = pytest.mark.usefixtures("require_loopback_tcp")
@@ -116,7 +116,7 @@ async def test_telephone_audio_ws_allowed_on_chaquopy_when_config_disabled(
     assert msg2["type"] == "error"
     assert "disabled" not in msg2.get("message", "").lower()
     bridge.send_status.assert_called_once()
-    bridge.detach_client.assert_called_once()
+    bridge.detach_client.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -132,14 +132,30 @@ async def test_telephone_audio_ws_no_active_call_reports_attach_error(web_audio_
         ws = await client.ws_connect("/ws/telephone/audio")
         msg1 = await ws.receive_json()
         msg2 = await ws.receive_json()
-        await ws.send_bytes(b"\x01\x02\x03")
-        await ws.close()
+        closed = await ws.receive()
 
     assert msg1["type"] == "web_audio.ready"
     assert msg2["type"] == "error"
     assert "no active call" in msg2["message"].lower()
+    assert closed.type in (WSMsgType.CLOSE, WSMsgType.CLOSED)
     bridge.attach_client.assert_called_once()
-    bridge.detach_client.assert_called_once()
+    bridge.detach_client.assert_not_called()
+    bridge.push_client_frame.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_telephone_audio_ws_rechecks_policy_before_attach(web_audio_app):
+    bridge = _bridge_with_clients()
+    web_audio_app.web_audio_bridge = bridge
+    web_audio_app._websocket_session_authorized = AsyncMock(return_value=False)
+
+    aio_app = _build_aio_app(web_audio_app)
+    async with TestClient(TestServer(aio_app)) as client:
+        ws = await client.ws_connect("/ws/telephone/audio")
+        await ws.receive()
+
+    bridge.send_status.assert_not_awaited()
+    bridge.attach_client.assert_not_called()
     bridge.push_client_frame.assert_not_called()
 
 
@@ -167,6 +183,82 @@ async def test_telephone_audio_ws_ping_and_attach_messages(web_audio_app):
 
 
 @pytest.mark.asyncio
+async def test_telephone_audio_ws_reserves_shared_global_slot(web_audio_app):
+    async def send_ready(ws):
+        await ws.send_str(json.dumps({"type": "web_audio.ready", "frame_ms": 60}))
+
+    web_audio_app.max_websocket_clients = 1
+    bridge = _bridge_with_clients(send_ready=send_ready)
+    web_audio_app.web_audio_bridge = bridge
+
+    aio_app = _build_aio_app(web_audio_app)
+    async with TestClient(TestServer(aio_app)) as client:
+        ws = await client.ws_connect("/ws/telephone/audio")
+        await ws.receive_json()
+        with pytest.raises(WSServerHandshakeError):
+            await client.ws_connect("/ws/telephone/audio")
+        await ws.close()
+
+
+@pytest.mark.asyncio
+async def test_telephone_audio_ws_rejects_oversized_text_before_parsing(
+    web_audio_app,
+):
+    from meshchatnext.src.backend.websocket_runtime import (
+        WS_RATE_BURST,
+        WS_RATE_BYTES_PER_TOKEN,
+    )
+
+    async def send_ready(ws):
+        await ws.send_str(json.dumps({"type": "web_audio.ready", "frame_ms": 60}))
+
+    bridge = _bridge_with_clients(send_ready=send_ready)
+    web_audio_app.web_audio_bridge = bridge
+    oversized = "x" * int(WS_RATE_BYTES_PER_TOKEN * (WS_RATE_BURST + 1))
+
+    aio_app = _build_aio_app(web_audio_app)
+    async with TestClient(TestServer(aio_app)) as client:
+        ws = await client.ws_connect("/ws/telephone/audio")
+        await ws.receive_json()
+        await ws.send_str(oversized)
+        error = await ws.receive_json()
+        await ws.send_json({"type": "ping"})
+        pong = await ws.receive_json()
+        await ws.close()
+
+    assert error["code"] == "rate_limited"
+    assert pong["type"] == "pong"
+    assert bridge.attach_client.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_telephone_audio_ws_stale_session_cannot_reattach(web_audio_app):
+    async def send_ready(ws):
+        await ws.send_str(json.dumps({"type": "web_audio.ready", "frame_ms": 60}))
+
+    bridge = _bridge_with_clients(send_ready=send_ready)
+    web_audio_app.web_audio_bridge = bridge
+    web_audio_app._bind_websocket_session = AsyncMock(return_value=True)
+    # Authorize both initial checks. Revoke before the first reattach.
+    web_audio_app._websocket_session_authorized = AsyncMock(
+        side_effect=[True, True, False]
+    )
+
+    aio_app = _build_aio_app(web_audio_app)
+    async with TestClient(TestServer(aio_app)) as client:
+        ws = await client.ws_connect("/ws/telephone/audio")
+        _ready = await ws.receive_json()
+        await ws.send_json({"type": "attach"})
+        closed = await ws.receive()
+
+    assert closed.type in (WSMsgType.CLOSE, WSMsgType.CLOSING, WSMsgType.CLOSED)
+    assert web_audio_app._websocket_session_authorized.await_count == 3
+    # Only the initial, identity-serialized attach is allowed.
+    bridge.attach_client.assert_called_once()
+    bridge.push_client_frame.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_telephone_audio_ws_binary_messages_forward_frames(web_audio_app):
     async def send_ready(ws):
         await ws.send_str(json.dumps({"type": "web_audio.ready", "frame_ms": 60}))
@@ -182,6 +274,29 @@ async def test_telephone_audio_ws_binary_messages_forward_frames(web_audio_app):
         await ws.close()
 
     bridge.push_client_frame.assert_called_once_with(b"\x01\x02\x03")
+    bridge.detach_client.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_telephone_audio_ws_revalidates_session_before_pcm(web_audio_app):
+    async def send_ready(ws):
+        await ws.send_str(json.dumps({"type": "web_audio.ready", "frame_ms": 60}))
+
+    bridge = _bridge_with_clients(send_ready=send_ready)
+    web_audio_app.web_audio_bridge = bridge
+    web_audio_app._websocket_session_authorized = AsyncMock(
+        side_effect=[True, True, False],
+    )
+
+    aio_app = _build_aio_app(web_audio_app)
+    async with TestClient(TestServer(aio_app)) as client:
+        ws = await client.ws_connect("/ws/telephone/audio")
+        _ready = await ws.receive_json()
+        await ws.send_bytes(b"\x01\x02\x03")
+        closed = await ws.receive()
+
+    assert closed.type in {WSMsgType.CLOSE, WSMsgType.CLOSED}
+    bridge.push_client_frame.assert_not_called()
     bridge.detach_client.assert_called_once()
 
 

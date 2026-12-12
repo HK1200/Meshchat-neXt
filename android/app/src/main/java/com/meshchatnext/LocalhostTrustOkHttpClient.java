@@ -23,13 +23,18 @@ public final class LocalhostTrustOkHttpClient {
 
     public static synchronized OkHttpClient get() {
         if (instance == null) {
-            instance = build();
+            instance = build(false);
         }
         return instance;
     }
 
+    // Never reuse pre-authentication TLS sessions for credential-bearing traffic.
+    static OkHttpClient ownershipProbe() {
+        return build(true);
+    }
+
     @SuppressWarnings("CustomX509TrustManager")
-    private static OkHttpClient build() {
+    private static OkHttpClient build(boolean ownershipProbe) {
         try {
             final TrustManager[] allTrust = new TrustManager[] {
                 new X509TrustManager() {
@@ -69,7 +74,7 @@ public final class LocalhostTrustOkHttpClient {
                         if (!dn.contains("O=Meshchat neXt") || !dn.contains("CN=localhost")) {
                             throw new CertificateException("not a Meshchat neXt localhost certificate");
                         }
-                        if (!LocalBackendAuth.trustLocalCertificate(c)) {
+                        if (!ownershipProbe && !LocalBackendAuth.trustLocalCertificate(c)) {
                             throw new CertificateException("localhost certificate pin mismatch");
                         }
                     }

@@ -34,8 +34,33 @@ securityContext:
             - ALL
 
 service:
+    # The API includes private identity export and is not published by default.
+    # Enabling the Service also requires auth.existingSecret and, while the
+    # default NetworkPolicy is enabled, at least one networkPolicy.ingressFrom
+    # peer identifying the workloads that are intended to reach it.
+    enabled: false
     type: ClusterIP
     port: 8000
+
+auth:
+    # Name of an operator-created Secret containing the initial web password.
+    # The password must be at least eight characters and is only used when the
+    # active identity has no stored password yet.
+    existingSecret: ""
+    passwordKey: password
+
+networkPolicy:
+    enabled: true
+    # Empty denies every inbound pod connection. When service.enabled is true,
+    # list one or more Kubernetes NetworkPolicyPeer objects here, for example:
+    # ingressFrom:
+    #   - namespaceSelector:
+    #         matchLabels:
+    #             kubernetes.io/metadata.name: ingress-nginx
+    #     podSelector:
+    #         matchLabels:
+    #             app.kubernetes.io/name: ingress-nginx
+    ingressFrom: []
 
 ingress:
     enabled: false
@@ -72,6 +97,8 @@ tmpfs:
 
 env: {}
 #   MESHCHAT_NO_HTTPS: "1"
+# Authentication bootstrap variables are reserved by the chart. Configure
+# auth.existingSecret instead of putting a password in values.yaml.
 
 nodeSelector: {}
 tolerations: []

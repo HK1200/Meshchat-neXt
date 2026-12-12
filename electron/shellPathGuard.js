@@ -64,14 +64,9 @@ function pairedLegacyStorageDir(defaultStorageDir) {
  * @param {() => string} ctx.getDefaultStorageDir
  * @param {() => string} ctx.getDefaultReticulumConfigDir
  * @param {(argv: string[]) => string[]} ctx.getUserProvidedArguments
- * @param {object} [options]
- * @param {boolean} [options.broadRoots] Also allow temp and the parent
- *   Downloads/Documents folders. Needed for reveal-in-folder and for reading
- *   user-picked files, but not for open-path execution.
  * @returns {boolean}
  */
-function isAllowedShellPath(targetPath, ctx, options = {}) {
-    const broadRoots = options.broadRoots !== false;
+function isAllowedShellPath(targetPath, ctx) {
     if (typeof targetPath !== "string" || !targetPath.trim()) {
         return false;
     }
@@ -90,9 +85,8 @@ function isAllowedShellPath(targetPath, ctx, options = {}) {
     add(pairedLegacyStorageDir(ctx.getDefaultStorageDir()));
     add(ctx.getDefaultReticulumConfigDir());
     add(ctx.app.getPath("userData"));
-    // App-owned exchange folders are always allowed. The parent
-    // Downloads/Documents folders and temp stay reveal-only: shell.openPath
-    // executes targets, so it must not reach arbitrary downloaded files.
+    // Include app-owned exchange folders and the broader roots used by the
+    // reveal-in-folder action. This helper must not guard an execution sink.
     const downloads = ctx.app.getPath("downloads");
     const documents = ctx.app.getPath("documents");
     add(path.join(downloads, "Meshchat neXt"));
@@ -102,11 +96,9 @@ function isAllowedShellPath(targetPath, ctx, options = {}) {
     } catch {
         // pictures may be unavailable in some Electron test fakes
     }
-    if (broadRoots) {
-        add(ctx.app.getPath("temp"));
-        add(downloads);
-        add(documents);
-    }
+    add(ctx.app.getPath("temp"));
+    add(downloads);
+    add(documents);
 
     const portable = process.env.PORTABLE_EXECUTABLE_DIR;
     if (portable) {

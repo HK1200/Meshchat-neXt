@@ -67,6 +67,21 @@ describe("electron packaging and security reference", () => {
         expect(preload).toContain("isTrustedShellOrigin");
     });
 
+    it("renderer-selected paths can be revealed but not executed", () => {
+        const main = readRepo("electron/main.js");
+        const preload = readRepo("electron/preload.js");
+        const bundledPreload = readRepo("electron/preload.bundle.js");
+        const loading = readRepo("electron/loading.html");
+        const crash = readRepo("electron/crash.html");
+        expect(main).toContain("shell.showItemInFolder(targetPath)");
+        expect(main).not.toContain('trustedIpcHandle("open-path"');
+        expect(main).not.toContain("shell.openPath(targetPath)");
+        expect(preload).not.toContain('invokeTrusted("open-path"');
+        expect(bundledPreload).not.toContain('invokeTrusted("open-path"');
+        expect(loading).toContain("window.electron.showPathInFolder(logsDir)");
+        expect(crash).toContain("window.electron.showPathInFolder(info.paths.backupsDir)");
+    });
+
     it("does not load remote code in the main window (local loading.html bootstrap)", () => {
         const main = readRepo("electron/main.js");
         expect(main).toContain("loadFile");

@@ -31,6 +31,8 @@ import os
 import sys
 from pathlib import Path
 
+logger = logging.getLogger(__name__)
+
 DEFAULT_DEST = (
     Path(__file__).resolve().parent.parent.parent
     / "meshchatnext"
@@ -47,7 +49,7 @@ def _is_truthy(value: str | None) -> bool:
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if _is_truthy(os.environ.get("MESHCHATNEXT_SKIP_REPOSITORY_WHEELS_FETCH")):
-        logging.info(
+        logger.info(
             "Skipping repository wheels fetch (MESHCHATNEXT_SKIP_REPOSITORY_WHEELS_FETCH)."
         )
         return 0
@@ -69,11 +71,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if _is_truthy(os.environ.get("MESHCHATNEXT_OFFLINE_BUILD")):
         if dest.is_dir() and any(dest.glob("*.whl")):
-            logging.info(
+            logger.info(
                 "MESHCHATNEXT_OFFLINE_BUILD=1 and repository bundled wheels already present; skipping fetch."
             )
             return 0
-        logging.error(
+        logger.error(
             "MESHCHATNEXT_OFFLINE_BUILD=1 but repository bundled wheels are missing at %s",
             dest,
         )
@@ -88,25 +90,23 @@ def main(argv: list[str] | None = None) -> int:
         try:
             old.unlink()
         except OSError as e:
-            logging.warning("Could not remove %s: %s", old, e)
+            logger.warning("Could not remove %s: %s", old, e)
 
     result = download_bundled_wheels_to_directory(dest)
     failed = result.get("failed") or {}
     ok = result.get("downloaded") or []
     if failed:
         for pkg, msg in failed.items():
-            logging.error("%s: %s", pkg, msg[:500])
+            logger.error("%s: %s", pkg, msg[:500])
     if ok:
-        logging.info("Repository wheels OK: %s", ", ".join(ok))
-    if not ok and failed:
-        return 1
+        logger.info("Repository wheels OK: %s", ", ".join(ok))
     if failed:
-        logging.warning(
-            "Repository wheels partial success (%d ok, %d failed).",
+        logger.error(
+            "Repository wheels fetch failed (%d ok, %d failed); refusing a partial mirror.",
             len(ok),
             len(failed),
         )
-        return 0
+        return 1
     return 0
 
 

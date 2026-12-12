@@ -80,13 +80,6 @@ class ElectronUtils {
         }
     }
 
-    static async openPath(path) {
-        if (window.electron?.openPath) {
-            return await window.electron.openPath(path);
-        }
-        return null;
-    }
-
     static async pickFile() {
         if (window.electron?.pickFile) {
             return await window.electron.pickFile();
@@ -127,8 +120,8 @@ class ElectronUtils {
         if (!dirPath) {
             return false;
         }
-        if (ElectronUtils.isElectron() && window.electron?.openPath) {
-            await window.electron.openPath(dirPath);
+        if (ElectronUtils.isElectron() && window.electron?.showPathInFolder) {
+            await window.electron.showPathInFolder(dirPath);
             return true;
         }
         const ok = await ElectronUtils.copyTextToClipboard(dirPath);

@@ -35,7 +35,7 @@ Optional HTTP basic authentication is enabled with --auth or MESHCHAT_AUTH=true.
 
 Access attempts are logged. Repeated failures can trigger lockout when auth is enabled.
 
-Reset a forgotten password with --reset-password or MESHCHAT_RESET_PASSWORD=true, then set a new password in the UI.
+Reset a forgotten password with --reset-password or MESHCHAT_RESET_PASSWORD=true, then use the single-use console token to set a new password when the UI is remotely reachable.
 
 ### Single sign-on (OIDC)
 
@@ -48,6 +48,8 @@ Required provider settings:
 - Issuer URL: the provider issuer, for example https://idp.example.com/application/o/meshchatnext/ (Authentik) or https://idp.example.com/realms/master (Keycloak). Pasting a full discovery URL ending in /.well-known/openid-configuration also works.
 - Client ID and, for confidential clients, client secret.
 - Redirect URI: https://<your-meshchatnext-host>/api/v1/auth/oidc/callback, registered exactly as shown in the settings page.
+
+The issuer and every provider endpoint must use HTTPS. For local development only, `MESHCHAT_OIDC_ALLOW_INSECURE_HTTP=1` permits HTTP endpoints whose hosts are literal loopback IP addresses such as `127.0.0.1` or `[::1]`; hostnames and non-loopback addresses remain rejected. An HTTPS issuer cannot downgrade its endpoints to HTTP, and server-side discovery, token, and JWKS redirects are not followed.
 
 Provider notes:
 

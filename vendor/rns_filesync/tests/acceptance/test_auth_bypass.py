@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -57,6 +59,134 @@ def _service_with_acl(tmp_path, rules: list[str]):
     # Avoid real RNS Packet sends.
     svc._send = lambda link, payload: link.packets.append(payload)
     return svc, sync
+
+
+def _resource_metadata(path: str, data: bytes) -> dict:
+    return {
+        "filepath": path.encode(),
+        "hash": hashlib.sha256(data).hexdigest().encode(),
+        "size": len(data),
+    }
+
+
+def test_resource_admission_rejects_unrequested_and_oversize_data(tmp_path):
+    writer = b"\x06" * 16
+    svc, _sync = _service_with_acl(tmp_path, [f"w:{writer.hex()}"])
+    link = _FakeLink(writer)
+    data = b"bounded"
+    metadata = _resource_metadata("safe.bin", data)
+    advert = SimpleNamespace(link=link, size=len(data), metadata=metadata)
+
+    assert not svc._on_resource_advert(advert)
+    svc._incoming["safe.bin"] = time.time()
+    advert.size = svc.max_incoming_file_bytes + 1
+    assert not svc._on_resource_advert(advert)
+    advert.size = len(data)
+    advert.metadata = dict(metadata, size=svc.max_incoming_file_bytes + 1)
+    assert not svc._on_resource_advert(advert)
+    assert svc._inbound_resources == {}
+
+
+def test_resource_admission_denies_unidentified_open_acl_peer(tmp_path):
+    from rns_filesync.service import FileSyncService
+
+    sync = tmp_path / "sync-open"
+    sync.mkdir()
+    svc = FileSyncService(
+        identity=SimpleNamespace(hash=b"\xaa" * 16),
+        sync_directory=str(sync),
+    )
+    data = b"bounded"
+    svc._incoming["safe.bin"] = time.time()
+    advert = SimpleNamespace(
+        link=_FakeLink(None),
+        size=len(data),
+        metadata=_resource_metadata("safe.bin", data),
+    )
+    assert not svc._on_resource_advert(advert)
+
+
+def test_resource_admission_enforces_peer_and_global_limits(tmp_path):
+    writer = b"\x07" * 16
+    other = b"\x08" * 16
+    third = b"\x0a" * 16
+    svc, _sync = _service_with_acl(
+        tmp_path,
+        [f"w:{writer.hex()}", f"w:{other.hex()}", f"w:{third.hex()}"],
+    )
+    svc.max_incoming_transfers = 2
+    link = _FakeLink(writer)
+    same_peer_link = _FakeLink(writer)
+    other_link = _FakeLink(other)
+    third_link = _FakeLink(third)
+    data = b"ok"
+    for path in ("one.bin", "same.bin", "two.bin", "three.bin"):
+        svc._incoming[path] = time.time()
+
+    def advert(target_link, path):
+        return SimpleNamespace(
+            link=target_link,
+            size=len(data),
+            metadata=_resource_metadata(path, data),
+        )
+
+    first = advert(link, "one.bin")
+    assert svc._on_resource_advert(first)
+    assert not svc._on_resource_advert(advert(same_peer_link, "same.bin"))
+    assert svc._on_resource_advert(advert(other_link, "two.bin"))
+    assert not svc._on_resource_advert(advert(third_link, "three.bin"))
+
+
+def test_resource_admission_enforces_disk_and_sync_quotas(tmp_path, monkeypatch):
+    writer = b"\x0b" * 16
+    svc, _sync = _service_with_acl(tmp_path, [f"w:{writer.hex()}"])
+    link = _FakeLink(writer)
+    data = b"quota"
+    advert = SimpleNamespace(
+        link=link,
+        size=len(data),
+        metadata=_resource_metadata("quota.bin", data),
+    )
+    svc._incoming["quota.bin"] = time.time()
+    svc.max_sync_storage_bytes = svc._sync_storage_bytes() + len(data) - 1
+    assert not svc._on_resource_advert(advert)
+
+    svc.max_sync_storage_bytes += 1
+    monkeypatch.setattr(
+        "rns_filesync.service.shutil.disk_usage",
+        lambda _root: SimpleNamespace(
+            free=svc.min_free_storage_bytes + (2 * len(data)) - 1,
+        ),
+    )
+    assert not svc._on_resource_advert(advert)
+
+
+def test_reserved_resource_commits_legitimate_bounded_file(tmp_path):
+    import RNS
+    from rns_filesync.service import FileSyncService
+
+    writer = b"\x09" * 16
+    sync = tmp_path / "sync-open-legitimate"
+    sync.mkdir()
+    svc = FileSyncService(
+        identity=SimpleNamespace(hash=b"\xaa" * 16),
+        sync_directory=str(sync),
+    )
+    link = _FakeLink(writer)
+    data = b"ordinary sync payload"
+    metadata = _resource_metadata("ordinary.bin", data)
+    svc._incoming["ordinary.bin"] = time.time()
+    advert = SimpleNamespace(link=link, size=len(data), metadata=metadata)
+    assert svc._on_resource_advert(advert)
+
+    resource = SimpleNamespace(
+        link=link,
+        status=RNS.Resource.COMPLETE,
+        data=io.BytesIO(data),
+    )
+    svc._on_resource_concluded(resource)
+    assert (sync / "ordinary.bin").read_bytes() == data
+    assert svc._inbound_resources == {}
 
 
 def test_read_only_peer_cannot_pull_file_list(tmp_path):

@@ -114,6 +114,11 @@ Then open:
 http://<pi-ip>:8000
 ```
 
+When authentication is enabled and no password exists, the server prints a
+single-use setup token. Enter that token on the Initial Setup screen. A remote
+client cannot establish the administrator password without console access; for
+a systemd service, read the token with `journalctl -u meshchatnext.service`.
+
 ## 6) Configure a systemd Service
 
 systemd keeps Meshchat neXt running in the background and starts it automatically
@@ -273,7 +278,11 @@ Or set the environment variable:
 MESHCHAT_RESET_PASSWORD=true meshchatnext --headless --host 0.0.0.0 --port 8000
 ```
 
-This clears the stored password hash on startup. Open the web UI and you will see the Initial Setup screen where you can set a new password. After resetting, you can stop the app and restart without the flag.
+This clears the stored password hash on startup. When authentication is enabled
+on this non-loopback listener, the server prints a new single-use setup token.
+Open the web UI, enter that token on the Initial Setup screen, and set the new
+password. After resetting, stop the app and restart without the flag so another
+restart does not clear the replacement password.
 
 ## Notes
 

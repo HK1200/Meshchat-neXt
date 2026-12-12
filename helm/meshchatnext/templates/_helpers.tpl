@@ -69,3 +69,33 @@ PVC name
 {{- include "meshchatnext.fullname" . }}-config
 {{- end }}
 {{- end }}
+
+{{/*
+Reject published deployments that omit either authentication bootstrap or an
+explicit workload allowlist. These checks intentionally fail chart rendering
+instead of creating a reachable first-user setup endpoint.
+*/}}
+{{- define "meshchatnext.validateExposure" -}}
+{{- if hasKey .Values.env "MESHCHAT_AUTH_PASSWORD" }}
+{{- fail "env.MESHCHAT_AUTH_PASSWORD is not allowed; use auth.existingSecret" }}
+{{- end }}
+{{- if hasKey .Values.env "MESHCHAT_AUTH_BYPASS" }}
+{{- fail "env.MESHCHAT_AUTH_BYPASS is not allowed by this chart" }}
+{{- end }}
+{{- if hasKey .Values.env "MESHCHAT_RESET_PASSWORD" }}
+{{- fail "env.MESHCHAT_RESET_PASSWORD is not allowed by this chart" }}
+{{- end }}
+{{- if and .Values.auth.existingSecret (hasKey .Values.env "MESHCHAT_AUTH") }}
+{{- fail "env.MESHCHAT_AUTH conflicts with chart-managed authentication" }}
+{{- end }}
+{{- if .Values.service.enabled }}
+{{- $_ := required "auth.existingSecret is required when service.enabled is true" .Values.auth.existingSecret }}
+{{- $_ := required "auth.passwordKey is required when service.enabled is true" .Values.auth.passwordKey }}
+{{- if and .Values.networkPolicy.enabled (empty .Values.networkPolicy.ingressFrom) }}
+{{- fail "networkPolicy.ingressFrom must identify intended clients when service.enabled is true" }}
+{{- end }}
+{{- end }}
+{{- if and .Values.ingress.enabled (not .Values.service.enabled) }}
+{{- fail "service.enabled must be true when ingress.enabled is true" }}
+{{- end }}
+{{- end }}

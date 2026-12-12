@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: 0BSD
 
 import { validatePluginManifest } from "./pluginManifest.js";
+import { PluginSandbox } from "./pluginSandbox.js";
 import { loadPluginLabelMap, resolvePluginUiString } from "./pluginLabels.js";
 import { setPluginUiLabels, clearPluginUiLabels } from "./pluginUiRegistry.js";
 import { validateUiDescriptor } from "./pluginUiDescriptor.js";
@@ -37,7 +38,7 @@ export function pluginRoutePath(pluginId) {
 
 export class PluginHost {
     constructor() {
-        /** @type {Map<string, { worker: Worker, cleanup: Array<() => void>, manifest: PluginManifest, lastDescriptor: object | null, lastUiError: string, apiClient: ReturnType<import('../apiClient.js').createApiClient> | null, allowHtmlFrame: boolean, allowedWidgets: string[], routeName: string | null }>} */
+        /** @type {Map<string, { worker: PluginSandbox, cleanup: Array<() => void>, manifest: PluginManifest, lastDescriptor: object | null, lastUiError: string, apiClient: ReturnType<import('../apiClient.js').createApiClient> | null, allowHtmlFrame: boolean, allowedWidgets: string[], routeName: string | null }>} */
         this.instances = new Map();
         /** @type {import('vue-router').Router | null} */
         this.router = null;
@@ -105,7 +106,7 @@ export class PluginHost {
         const sourceResponse = await apiClient.get(assetUrl, { responseType: "text" });
         const source =
             typeof sourceResponse.data === "string" ? sourceResponse.data : String(sourceResponse.data ?? "");
-        const worker = new Worker(new URL("./pluginWorker.js", import.meta.url), { type: "module" });
+        const worker = new PluginSandbox();
         const cleanup = [];
 
         const ui = manifest.ui || {};
