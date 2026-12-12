@@ -314,6 +314,7 @@ def download_bundled_wheels_to_directory(
     dest: Path,
     *,
     on_package: Callable[[int, int, str], None] | None = None,
+    local_wheel: Path | None = None,
 ) -> dict[str, Any]:
     """Populate dest with wheels for bundled_pip_targets.
 
@@ -327,12 +328,20 @@ def download_bundled_wheels_to_directory(
     for i, pkg in enumerate(packages):
         if on_package is not None:
             on_package(i, total, pkg)
+        if pkg == _MESHCHATNEXT_BUNDLE_PIP_NAME and local_wheel is not None:
+            shutil.copyfile(local_wheel, dest / local_wheel.name)
+            ok.append(pkg)
+            continue
         g_http, e_http = _download_wheel_via_pypi_index(pkg, dest)
         if g_http:
             ok.append(pkg)
         else:
             failed[pkg] = f"pypi:{e_http or 'failed'}"
-    staged = stage_local_meshchatnext_wheel_into_bundled_dir(dest)
+    staged = (
+        stage_local_meshchatnext_wheel_into_bundled_dir(dest)
+        if local_wheel is None
+        else None
+    )
     if staged is not None:
         failed.pop(_MESHCHATNEXT_BUNDLE_PIP_NAME, None)
         if _MESHCHATNEXT_BUNDLE_PIP_NAME not in ok:

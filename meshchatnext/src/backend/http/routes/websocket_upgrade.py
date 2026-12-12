@@ -347,7 +347,8 @@ def register_websocket_upgrade_routes(routes, app):
                         print(e)
                         await send_ws_error(
                             websocket_response,
-                            cost,
+                            message="Handler failed",
+                            code="handler_failed",
                             request_id=data.get("request_id")
                             if isinstance(data, dict)
                             else None,

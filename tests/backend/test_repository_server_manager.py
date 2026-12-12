@@ -410,3 +410,18 @@ def test_http_restart_uses_last_listen(tmp_path):
     assert b["ok"] is True
     assert b["port"] == port
     mgr.stop_http_server()
+
+
+def test_checkout_wheel_only_replaces_self_and_preserves_external_failures(tmp_path):
+    local = tmp_path / "meshchat_next-0.1.44-py3-none-any.whl"
+    local.write_bytes(b"built from this checkout")
+    dest = tmp_path / "bundle"
+    with patch(
+        "meshchatnext.src.backend.repository_server_manager._download_wheel_via_pypi_index",
+        return_value=(False, "sha256 mismatch"),
+    ) as fetch:
+        result = download_bundled_wheels_to_directory(dest, local_wheel=local)
+    assert (dest / local.name).read_bytes() == local.read_bytes()
+    assert result["downloaded"] == ["meshchat-next"]
+    assert set(result["failed"]) == set(bundled_pip_targets()) - {"meshchat-next"}
+    assert all(call.args[0] != "meshchat-next" for call in fetch.call_args_list)

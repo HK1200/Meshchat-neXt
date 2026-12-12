@@ -28,7 +28,11 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import subprocess
 import sys
+import tempfile
+import tomllib
+import zipfile
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -44,6 +48,60 @@ DEFAULT_DEST = (
 
 def _is_truthy(value: str | None) -> bool:
     return value is not None and value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _build_local(root: Path, output: Path) -> Path:
+    """Build this checkout with the exact setuptools wheel pinned by uv.lock."""
+    lock = tomllib.loads((root / "uv.lock").read_text(encoding="utf8"))
+    (backend,) = (pkg for pkg in lock["package"] if pkg["name"] == "setuptools")
+    (wheel,) = backend["wheels"]
+    requirements = output / "backend.txt"
+    requirements.write_text(
+        f"setuptools=={backend['version']} --hash={wheel['hash']}\n",
+        encoding="ascii",
+    )
+    target = output / "backend"
+    subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-m",
+            "pip",
+            "--isolated",
+            "install",
+            "--require-hashes",
+            "--no-deps",
+            "--only-binary=:all:",
+            "--target",
+            str(target),
+            "-r",
+            str(requirements),
+        ],
+        check=True,
+        cwd=root,
+    )
+    subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            "import sys; sys.path.insert(0,sys.argv[1]); "
+            "from setuptools.build_meta import build_wheel; build_wheel(sys.argv[2])",
+            str(target),
+            str(output),
+        ],
+        check=True,
+        cwd=root,
+    )
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf8"))
+    result = output / f"meshchat_next-{project['project']['version']}-py3-none-any.whl"
+    with zipfile.ZipFile(result) as built:
+        if (
+            built.testzip() is not None
+            or "meshchatnext/meshchat.py" not in built.namelist()
+        ):
+            raise ValueError("Invalid project wheel")
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -66,6 +124,7 @@ def main(argv: list[str] | None = None) -> int:
         default=DEFAULT_DEST,
         help=f"Output directory (default: {DEFAULT_DEST})",
     )
+    parser.add_argument("--build-local", action="store_true")
     args = parser.parse_args(argv)
     dest: Path = args.dest.resolve()
 
@@ -92,7 +151,9 @@ def main(argv: list[str] | None = None) -> int:
         except OSError as e:
             logger.warning("Could not remove %s: %s", old, e)
 
-    result = download_bundled_wheels_to_directory(dest)
+    with tempfile.TemporaryDirectory() as stage:
+        local = _build_local(repo_root, Path(stage)) if args.build_local else None
+        result = download_bundled_wheels_to_directory(dest, local_wheel=local)
     failed = result.get("failed") or {}
     ok = result.get("downloaded") or []
     if failed:
