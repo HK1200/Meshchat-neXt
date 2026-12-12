@@ -10,6 +10,7 @@ import json
 import os
 import plistlib
 import socket
+import ssl
 import subprocess
 import time
 import urllib.error
@@ -105,7 +106,8 @@ def graphical_smoke(backend, output, version):
         port, debug_port = desktop_port(), unused_port()
         while port == debug_port:
             debug_port = unused_port()
-        origin = f"http://127.0.0.1:{port}"
+        origin = f"https://127.0.0.1:{port}"
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
 
         class NoRedirect(urllib.request.HTTPRedirectHandler):
             def redirect_request(self, *args, **kwargs):
@@ -113,6 +115,7 @@ def graphical_smoke(backend, output, version):
 
         client = urllib.request.build_opener(
             NoRedirect(),
+            urllib.request.HTTPSHandler(context=tls),
             urllib.request.ProxyHandler({}),
             urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),
         )
@@ -123,7 +126,6 @@ def graphical_smoke(backend, output, version):
 
         command = [
             str(executable),
-            "--no-https",
             "--host",
             "127.0.0.1",
             "--port",
@@ -155,10 +157,21 @@ def graphical_smoke(backend, output, version):
                             "The packaged desktop shell exited before readiness"
                         )
                     try:
+                        # Trust only the leaf generated inside this isolated test profile.
+                        certs = list(profile.glob("storage/identities/*/ssl/cert.pem"))
+                        if len(certs) != 1:
+                            time.sleep(0.5)
+                            continue
+                        tls.load_verify_locations(cafile=str(certs[0]))
                         status = get("/api/v1/status")
                         if status.get("ui_ready") and status.get("network_ready"):
                             break
-                    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
+                    except (
+                        urllib.error.URLError,
+                        ssl.SSLError,
+                        TimeoutError,
+                        json.JSONDecodeError,
+                    ):
                         pass
                     time.sleep(0.5)
                 else:

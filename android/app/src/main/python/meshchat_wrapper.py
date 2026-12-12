@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: 0BSD
 
 import contextlib
+import hashlib
+import hmac
 import os
+import re
+import secrets
 import signal
 import sys
 import threading
@@ -10,6 +14,7 @@ import time
 # Prevents a second meshchat main() if Java starts two threads (e.g. activity edge cases).
 _server_loop_lock = threading.Lock()
 _server_loop_active = False
+_ANDROID_API_TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{43}\Z")
 
 
 def _ensure_android_reticulum_config(reticulum_config_dir):
@@ -185,7 +190,56 @@ def _probe_local_status_payload(port, timeout=1.5):
     return _fetch(True) or _fetch(False)
 
 
-def _local_backend_matches(port, timeout=1.5):
+def _probe_android_backend(port, api_token, timeout=1.5):
+    import http.client
+    import json
+    import ssl
+
+    nonce = secrets.token_urlsafe(32)
+    expected = hmac.new(
+        api_token.encode("ascii"),
+        nonce.encode("ascii"),
+        hashlib.sha256,
+    ).hexdigest()
+
+    def _fetch(use_https):
+        conn = None
+        try:
+            if use_https:
+                context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                context.check_hostname = False
+                context.verify_mode = ssl.CERT_NONE
+                conn = http.client.HTTPSConnection(
+                    "127.0.0.1",
+                    port,
+                    timeout=timeout,
+                    context=context,
+                )
+            else:
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+            conn.request(
+                "GET",
+                f"/.well-known/meshchat-android-auth?nonce={nonce}",
+            )
+            response = conn.getresponse()
+            body = response.read()
+            if response.status != 200:
+                return False
+            proof = json.loads(body.decode("utf-8")).get("proof")
+            return isinstance(proof, str) and hmac.compare_digest(proof, expected)
+        except Exception:
+            return False
+        finally:
+            if conn is not None:
+                with contextlib.suppress(Exception):
+                    conn.close()
+
+    return _fetch(True) or _fetch(False)
+
+
+def _local_backend_matches(port, timeout=1.5, api_token=None):
+    if api_token:
+        return _probe_android_backend(port, api_token, timeout=timeout)
     payload = _probe_local_status_payload(port, timeout=timeout)
     if not isinstance(payload, dict):
         return False
@@ -198,6 +252,7 @@ def _local_backend_matches(port, timeout=1.5):
 def _wait_for_own_backend_or_free_port(
     port,
     *,
+    api_token=None,
     wait_seconds=3.0,
     poll_interval=0.3,
     probe_timeout=1.5,
@@ -208,15 +263,27 @@ def _wait_for_own_backend_or_free_port(
     while True:
         if not is_port_in_use("127.0.0.1", port):
             return "free"
-        if _local_backend_matches(port, timeout=probe_timeout):
+        if _local_backend_matches(
+            port,
+            timeout=probe_timeout,
+            api_token=api_token,
+        ):
             return "serving"
         if time.monotonic() >= deadline:
             return "busy"
         time.sleep(poll_interval)
 
 
-def start_server(port=8000, app_files_dir=None, activity=None, background=False):
+def start_server(
+    port=8000,
+    app_files_dir=None,
+    activity=None,
+    background=False,
+    api_token=None,
+):
     global _server_loop_active
+    if not isinstance(api_token, str) or not _ANDROID_API_TOKEN_RE.fullmatch(api_token):
+        raise RuntimeError("Android local backend authorization is unavailable")
     with _server_loop_lock:
         # Activity recreation must refresh UI-capable bridges even when the
         # backend is running. A service joining that backend must leave those
@@ -243,7 +310,10 @@ def start_server(port=8000, app_files_dir=None, activity=None, background=False)
             _clear_stale_storage_lock(storage_dir)
 
         try:
-            port_outcome = _wait_for_own_backend_or_free_port(port)
+            port_outcome = _wait_for_own_backend_or_free_port(
+                port,
+                api_token=api_token,
+            )
         except Exception as port_check_exc:
             port_outcome = "free"
             print(
@@ -323,6 +393,8 @@ def start_server(port=8000, app_files_dir=None, activity=None, background=False)
             "127.0.0.1",
             "--port",
             str(port),
+            "--android-api-token",
+            api_token,
         ]
         if storage_dir:
             sys.argv.extend(["--storage-dir", storage_dir])

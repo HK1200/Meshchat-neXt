@@ -10,7 +10,7 @@ import java.util.Locale;
 /**
  * Normalize and validate a Meshchat neXt remote backend origin for the Android shell.
  *
- * Empty or null means use the on-device local backend. Only http(s) origins are
+ * Empty or null means use the on-device local backend. Only HTTPS origins are
  * accepted so the WebView never loads javascript or file schemes as the app root.
  */
 public final class RemoteBackendUrl {
@@ -41,14 +41,14 @@ public final class RemoteBackendUrl {
             return null;
         }
         String schemeLower = scheme.toLowerCase(Locale.ROOT);
-        if (!"http".equals(schemeLower) && !"https".equals(schemeLower)) {
+        if (!"https".equals(schemeLower)) {
             return null;
         }
-        if (uri.getUserInfo() != null && !uri.getUserInfo().isEmpty()) {
+        if (authorityHasUserinfo(uri)) {
             return null;
         }
         String host = uri.getHost();
-        if (host == null || host.isEmpty()) {
+        if (host == null || host.isEmpty() || isLoopbackHost(host)) {
             return null;
         }
         int port = uri.getPort();
@@ -87,8 +87,7 @@ public final class RemoteBackendUrl {
         if (url == null) {
             return false;
         }
-        String n = normalize(url);
-        return LOCAL_BACKEND_URL.equals(n);
+        return matchesBackend(url, LOCAL_BACKEND_URL);
     }
 
     public static boolean isLoopbackHost(@Nullable String host) {

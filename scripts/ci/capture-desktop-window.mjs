@@ -7,7 +7,7 @@ const [portText, expectedOrigin, screenshot, reportFile, preloadFile] = process.
 const port = Number(portText);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("Invalid private debugging port");
 const expected = new URL(expectedOrigin);
-if (expected.hostname !== "127.0.0.1" || expected.protocol !== "http:" || expected.username || expected.password)
+if (expected.hostname !== "127.0.0.1" || expected.protocol !== "https:" || expected.username || expected.password)
     throw new Error("Only the private app origin is allowed");
 const deadline = Date.now() + 90000;
 let target;

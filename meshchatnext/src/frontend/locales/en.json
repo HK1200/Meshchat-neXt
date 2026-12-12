@@ -2579,7 +2579,7 @@
         "android_remote_backend_apply": "Apply and restart",
         "android_remote_backend_use_local": "Use on-device backend",
         "android_remote_backend_active": "Using remote backend: {url}",
-        "android_remote_backend_invalid": "Enter a valid http(s) URL, or leave blank for the on-device backend.",
+        "android_remote_backend_invalid": "Enter an HTTPS URL with a trusted certificate, or leave blank for the on-device backend.",
         "android_remote_backend_unchanged": "Backend URL is already set to that value.",
         "android_remote_backend_already_local": "Already using the on-device backend.",
         "android_remote_backend_restarting": "Restarting to apply backend URL…",

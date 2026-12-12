@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: 0BSD
 
 import asyncio
+import hashlib
+import hmac
+import json
 import secrets
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -294,4 +297,88 @@ async def test_auth_middleware_does_not_treat_api_static_suffixes_as_public():
     handler.reset_mock()
     public = await call("/manifest.json")
     assert public.status == 200
+    handler.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_android_capability_precedes_every_public_and_auth_bypass():
+    app = MagicMock()
+    app.android_api_token = "a" * 43
+    app.shell_tls_pin = "e" * 64
+    app.auth_enabled = False
+    app.current_context = MagicMock(running=True)
+    app._startup_stage = "ok"
+
+    handler = AsyncMock(return_value=web.Response(status=200, text="ok"))
+    middleware = create_auth_middleware(app)
+
+    async def call(path, *, headers=None, cookies=None):
+        request = MagicMock()
+        request.path = path
+        request.method = "GET"
+        request.query = {}
+        request.headers = headers or {}
+        request.cookies = cookies or {}
+        return await middleware(request, handler)
+
+    for path in (
+        "/api/v1/status",
+        "/api/v1/auth/csrf",
+        "/api/v1/identity/backup/base32",
+        "/api/v1/lxmf/send",
+        "/ws",
+    ):
+        handler.reset_mock()
+        response = await call(path)
+        assert response.status == 401
+        handler.assert_not_awaited()
+
+    handler.reset_mock()
+    response = await call(
+        "/api/v1/identity/backup/base32",
+        headers={"X-Meshchat-Android-Token": "a" * 43},
+    )
+    assert response.status == 200
+    handler.assert_awaited_once()
+
+    handler.reset_mock()
+    nonce = "b" * 43
+    request = MagicMock()
+    request.path = "/.well-known/meshchat-android-auth"
+    request.method = "GET"
+    request.query = {"nonce": nonce}
+    request.headers = {}
+    request.cookies = {}
+    response = await middleware(request, handler)
+    assert response.status == 200
+    assert (
+        json.loads(response.text)["tls_proof"]
+        == hmac.digest(
+            app.android_api_token.encode("ascii"),
+            f"{nonce}:{app.shell_tls_pin}".encode("ascii"),
+            "sha256",
+        ).hex()
+    )
+    assert (
+        json.loads(response.text)["proof"]
+        == hmac.new(
+            ("a" * 43).encode("ascii"),
+            nonce.encode("ascii"),
+            hashlib.sha256,
+        ).hexdigest()
+    )
+    handler.assert_not_awaited()
+
+    handler.reset_mock()
+    response = await call(
+        "/ws",
+        cookies={"__Host-meshchat_android_token": "a" * 43},
+    )
+    assert response.status == 200
+    handler.assert_awaited_once()
+
+    app.android_api_token = None
+    handler.reset_mock()
+    response = await call("/api/v1/identity/backup/base32")
+    assert response.status == 200
     handler.assert_awaited_once()

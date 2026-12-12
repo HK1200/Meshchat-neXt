@@ -61,7 +61,7 @@ public class MeshChatForegroundService extends Service {
         Context app = getApplicationContext();
         String remote = app.getSharedPreferences(MainActivity.SHELL_PREFS, MODE_PRIVATE)
             .getString(MainActivity.PREF_REMOTE_BACKEND_URL, null);
-        if (RemoteBackendUrl.normalize(remote) != null) return;
+        if (remote != null && !remote.trim().isEmpty()) return;
         // Recovery must not choose storage, run a pending user migration, or
         // silently create a fresh identity when external storage is unavailable.
         if (AndroidStorageManager.isPendingCopyToExternal(app)) return;
@@ -75,7 +75,13 @@ public class MeshChatForegroundService extends Service {
                 // PyApplication initializes Python in a process restored by Android.
                 // background=true keeps a live Activity's radio bridges intact.
                 Python.getInstance().getModule("meshchat_wrapper").callAttr(
-                    "start_server", MainActivity.SERVER_PORT, base.getAbsolutePath(), app, true);
+                    "start_server",
+                    MainActivity.SERVER_PORT,
+                    base.getAbsolutePath(),
+                    app,
+                    true,
+                    LocalBackendAuth.getOrCreateToken(app)
+                );
             } catch (Exception failure) {
                 restoreFailures++;
                 // Stack traces may contain profile paths; keep the status log bounded.

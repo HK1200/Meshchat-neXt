@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import http.server
 import importlib
 import json
@@ -11,12 +13,19 @@ import socket
 import sys
 import threading
 import time
+import urllib.parse
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _ANDROID_PY = _REPO_ROOT / "android" / "app" / "src" / "main" / "python"
+_ANDROID_API_TOKEN = "a" * 43
 if str(_ANDROID_PY) not in sys.path:
     sys.path.insert(0, str(_ANDROID_PY))
+
+
+def _start_server(meshchat_wrapper, *args, **kwargs):
+    kwargs["api_token"] = _ANDROID_API_TOKEN
+    return meshchat_wrapper.start_server(*args, **kwargs)
 
 
 def _free_port():
@@ -27,8 +36,41 @@ def _free_port():
     return port
 
 
+def test_start_server_fails_closed_without_android_capability():
+    import meshchat_wrapper
+    import pytest
+
+    importlib.reload(meshchat_wrapper)
+    with pytest.raises(RuntimeError, match="authorization is unavailable"):
+        meshchat_wrapper.start_server(8000, None)
+
+
 class _FakeStatusHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path.startswith("/.well-known/meshchat-android-auth?"):
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            nonce = query.get("nonce", [""])[0]
+            token = getattr(self.server, "api_token", None)
+            if not token or len(nonce) != 43:
+                self.send_response(400)
+                self.end_headers()
+                return
+            proof = hmac.new(
+                token.encode("ascii"),
+                nonce.encode("ascii"),
+                hashlib.sha256,
+            ).hexdigest()
+            body = json.dumps({"proof": proof}).encode("utf-8")
+            self.server.last_auth_path = self.path
+            self.server.last_auth_header = self.headers.get(
+                "X-Meshchat-Android-Token",
+            )
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path != "/api/v1/status":
             self.send_response(404)
             self.end_headers()
@@ -71,14 +113,14 @@ def test_start_server_second_call_skips_while_main_blocks(monkeypatch):
     importlib.reload(meshchat_wrapper)
 
     th = threading.Thread(
-        target=lambda: meshchat_wrapper.start_server(8000, None),
+        target=lambda: _start_server(meshchat_wrapper, 8000, None),
         daemon=True,
     )
     th.start()
     assert entered.wait(timeout=10.0)
     assert calls == [1]
 
-    meshchat_wrapper.start_server(8000, None)
+    _start_server(meshchat_wrapper, 8000, None)
     assert calls == [1]
 
     release.set()
@@ -99,7 +141,7 @@ def test_start_server_hook_failure_still_invokes_main(monkeypatch):
     import meshchat_wrapper
 
     importlib.reload(meshchat_wrapper)
-    meshchat_wrapper.start_server(8000, None)
+    _start_server(meshchat_wrapper, 8000, None)
     assert calls == [1]
 
 
@@ -117,7 +159,7 @@ def test_start_server_clears_stale_storage_lock(monkeypatch, tmp_path):
     import meshchat_wrapper
 
     importlib.reload(meshchat_wrapper)
-    meshchat_wrapper.start_server(8000, str(tmp_path))
+    _start_server(meshchat_wrapper, 8000, str(tmp_path))
     assert calls == [1]
     assert not lock_path.exists()
 
@@ -148,7 +190,7 @@ def test_start_server_systemexit_includes_cause(monkeypatch):
 
     importlib.reload(meshchat_wrapper)
     with pytest.raises(RuntimeError) as excinfo:
-        meshchat_wrapper.start_server(8000, None)
+        _start_server(meshchat_wrapper, 8000, None)
     message = str(excinfo.value)
     assert "code=1" in message
     assert "storage lock held by pid 12345" in message
@@ -191,6 +233,40 @@ def test_wait_for_own_backend_or_free_port_detects_existing_backend():
         thread.join(timeout=5.0)
 
 
+def test_android_backend_probe_proves_ownership_without_sending_token():
+    import meshchat_wrapper
+
+    importlib.reload(meshchat_wrapper)
+    port = _free_port()
+    server = http.server.HTTPServer(("127.0.0.1", port), _FakeStatusHandler)
+    server.api_token = _ANDROID_API_TOKEN
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        outcome = meshchat_wrapper._wait_for_own_backend_or_free_port(
+            port,
+            api_token=_ANDROID_API_TOKEN,
+            wait_seconds=1.0,
+            poll_interval=0.1,
+            probe_timeout=0.3,
+        )
+        assert outcome == "serving"
+        assert _ANDROID_API_TOKEN not in server.last_auth_path
+        assert server.last_auth_header is None
+
+        outcome = meshchat_wrapper._wait_for_own_backend_or_free_port(
+            port,
+            api_token="b" * 43,
+            wait_seconds=0.2,
+            poll_interval=0.1,
+            probe_timeout=0.3,
+        )
+        assert outcome == "busy"
+    finally:
+        server.shutdown()
+        thread.join(timeout=5.0)
+
+
 def test_wait_for_own_backend_or_free_port_reports_busy_for_foreign_listener():
     import meshchat_wrapper
 
@@ -226,7 +302,7 @@ def test_start_server_skips_duplicate_when_backend_already_serving(monkeypatch):
         lambda *_a, **_k: "serving",
     )
 
-    meshchat_wrapper.start_server(8000, None)
+    _start_server(meshchat_wrapper, 8000, None)
     assert calls == []
     assert meshchat_wrapper._server_loop_active is False
 
@@ -258,16 +334,27 @@ def test_background_service_does_not_rebind_active_activity_bridges(monkeypatch)
         lambda context: bindings.append(("local", context)),
     )
     worker = threading.Thread(
-        target=lambda: meshchat_wrapper.start_server(_free_port(), None, "activity"),
+        target=lambda: _start_server(
+            meshchat_wrapper,
+            _free_port(),
+            None,
+            "activity",
+        ),
         daemon=True,
     )
     worker.start()
     try:
         assert entered.wait(timeout=10)
-        meshchat_wrapper.start_server(8000, None, "service", background=True)
+        _start_server(
+            meshchat_wrapper,
+            8000,
+            None,
+            "service",
+            background=True,
+        )
         assert calls == [1]
         assert bindings == [("radio", "activity"), ("local", "activity")]
-        meshchat_wrapper.start_server(8000, None, "replacement_activity")
+        _start_server(meshchat_wrapper, 8000, None, "replacement_activity")
         assert calls == [1]
         assert bindings[-2:] == [
             ("radio", "replacement_activity"),
@@ -306,8 +393,12 @@ def test_cold_service_start_accepts_activity_without_duplicate_backend(monkeypat
         lambda context: bindings.append(("local", context)),
     )
     worker = threading.Thread(
-        target=lambda: meshchat_wrapper.start_server(
-            _free_port(), None, "service", background=True
+        target=lambda: _start_server(
+            meshchat_wrapper,
+            _free_port(),
+            None,
+            "service",
+            background=True,
         ),
         daemon=True,
     )
@@ -315,10 +406,16 @@ def test_cold_service_start_accepts_activity_without_duplicate_backend(monkeypat
     try:
         assert entered.wait(timeout=10)
         assert bindings == [("radio", "service"), ("local", "service")]
-        meshchat_wrapper.start_server(8000, None, "activity")
+        _start_server(meshchat_wrapper, 8000, None, "activity")
         assert calls == [1]
         assert bindings[-2:] == [("radio", "activity"), ("local", "activity")]
-        meshchat_wrapper.start_server(8000, None, "service", background=True)
+        _start_server(
+            meshchat_wrapper,
+            8000,
+            None,
+            "service",
+            background=True,
+        )
         assert bindings[-2:] == [("radio", "activity"), ("local", "activity")]
     finally:
         release.set()

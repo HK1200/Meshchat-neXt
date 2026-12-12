@@ -261,6 +261,7 @@ public final class TelephoneNativeAudioSession {
         } catch (Exception ignored) {
         }
         Request.Builder rb = new Request.Builder().url("wss://127.0.0.1:8012/ws/telephone/audio");
+        LocalBackendAuth.authorize(activity, rb);
         if (!TextUtils.isEmpty(cookie)) {
             rb.addHeader("Cookie", cookie);
         }

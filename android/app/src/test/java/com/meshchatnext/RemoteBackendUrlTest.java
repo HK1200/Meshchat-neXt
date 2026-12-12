@@ -13,11 +13,11 @@ public class RemoteBackendUrlTest {
     }
 
     @Test
-    public void normalize_acceptsHttpLanOrigin() {
-        Assert.assertEquals(
-            "http://192.168.1.10:9337",
-            RemoteBackendUrl.normalize("http://192.168.1.10:9337/")
-        );
+    public void normalize_requiresRemoteHttps() {
+        Assert.assertNull(RemoteBackendUrl.normalize("http://192.168.1.10:9337/"));
+        Assert.assertNull(RemoteBackendUrl.normalize("https://127.0.0.1:8012/"));
+        Assert.assertTrue(RemoteBackendUrl.isLocalBackendUrl("https://127.0.0.1:8012/api/v1/status"));
+        Assert.assertFalse(RemoteBackendUrl.isLocalBackendUrl("https://127.0.0.1:8013/"));
         Assert.assertEquals(
             "https://mesh.example:8443/meshchatnext",
             RemoteBackendUrl.normalize("HTTPS://Mesh.Example:8443/meshchatnext/")
@@ -39,8 +39,8 @@ public class RemoteBackendUrlTest {
             RemoteBackendUrl.resolveEffectiveUrl(null)
         );
         Assert.assertEquals(
-            "http://10.0.0.2:8000",
-            RemoteBackendUrl.resolveEffectiveUrl("http://10.0.0.2:8000")
+            "https://10.0.0.2:8000",
+            RemoteBackendUrl.resolveEffectiveUrl("https://10.0.0.2:8000")
         );
     }
 

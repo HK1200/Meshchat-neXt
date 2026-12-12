@@ -20,6 +20,7 @@ const fs = require("fs");
 const path = require("node:path");
 
 const { createBackendProcessManager } = require("./backendProcess");
+const backendTrust = require("./backendTrust").createBackendTrust();
 const { readPackagedAppVersion } = require("./appVersion");
 const { buildRelaunchOptions } = require("./relaunchOptions");
 const { getCrashRecoveryInfo } = require("./offlineRecovery");
@@ -40,6 +41,7 @@ const {
     shouldOpenInElectronWindow,
     shouldAllowInWindowNavigation,
     isTrustedIpcEvent,
+    senderUrlFromIpcEvent,
 } = require("./mainHelpers");
 const { isAllowedShellPath } = require("./shellPathGuard");
 const { normalizeExternalUrlForOpen } = require("./safeExternalUrl");
@@ -229,7 +231,14 @@ app.on("open-url", (event, url) => {
 
 function trustedIpcHandle(channel, listener) {
     ipcMain.handle(channel, async (event, ...args) => {
-        if (!isTrustedIpcEvent(event)) {
+        const sender = senderUrlFromIpcEvent(event);
+        if (
+            !isTrustedIpcEvent(event) ||
+            (!isTrustedShellFileUrl(sender) &&
+                (!backendTrust.ready() ||
+                    !sender.startsWith("https://127.0.0.1:9338/") ||
+                    event.senderFrame !== event.sender.mainFrame))
+        ) {
             throw new Error("Meshchat neXt IPC blocked for this origin");
         }
         return listener(event, ...args);
@@ -328,32 +337,8 @@ trustedIpcHandle("set-power-save-blocker", (event, enabled) => {
     return activePowerSaveBlockerId !== null;
 });
 
-// The backend serves a self-signed cert on loopback. Trust that origin only;
-// a global ignore-certificate-errors switch would silently disable TLS
-// verification for remote fetches too (map tiles, update checks).
-app.on("certificate-error", (event, webContents, url, error, certificate, callback) => {
-    try {
-        const parsed = new URL(url);
-        const isLocalBackend =
-            (parsed.hostname === "127.0.0.1" ||
-                parsed.hostname === "localhost" ||
-                parsed.hostname === "::1" ||
-                parsed.hostname === "[::1]") &&
-            parsed.port === "9338";
-        if (isLocalBackend) {
-            event.preventDefault();
-            callback(true);
-            return;
-        }
-    } catch {
-        // fall through to default denial
-    }
-    callback(false);
-});
-
-trustedIpcHandle("backend-http-only", () => {
-    return getUserProvidedArguments(process.argv).includes("--no-https");
-});
+// The privileged shell always requires the managed child's HTTPS endpoint.
+trustedIpcHandle("backend-http-only", () => false);
 
 trustedIpcHandle("backend-runtime-state", () => {
     return getBackendManager().getRuntimeState();
@@ -965,6 +950,7 @@ async function loadBackendCrashPage(crash) {
 function getBackendManager() {
     if (!backendManager) {
         backendManager = createBackendProcessManager({
+            backendTrust,
             log,
             getDefaultStorageDir,
             getDefaultReticulumConfigDir,
@@ -1189,6 +1175,10 @@ app.whenReady().then(async () => {
         applyScreenSecurityToWindow(browserWindow, privacy.screenSecurityEnabled === true);
     });
 
+    session.defaultSession.setCertificateVerifyProc(backendTrust.verify);
+    session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
+        callback({ cancel: !backendTrust.allowRequest(details.url) });
+    });
     attachHardwareDevicePermissionHandlers(session.defaultSession, {
         dialog,
         getParentWindow: getDialogParentWindow,

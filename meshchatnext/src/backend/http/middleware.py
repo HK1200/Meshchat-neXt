@@ -10,6 +10,8 @@ csrf, ip_allowlist, demo_mode.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import re
 from urllib.parse import urlparse
@@ -227,6 +229,55 @@ def create_auth_middleware(app):
     @web.middleware
     async def auth_middleware(request, handler):
         path = request.path
+
+        # Android loopback is shared by every installed app, so protect the
+        # complete listener before status, CSRF, static, or auth exemptions.
+        android_api_token = getattr(app, "android_api_token", None)
+        if isinstance(android_api_token, str) and android_api_token:
+            if path == "/.well-known/meshchat-android-auth":
+                nonce = request.query.get("nonce", "")
+                if request.method != "GET" or not re.fullmatch(
+                    r"[A-Za-z0-9_-]{43}",
+                    nonce,
+                ):
+                    return http_bad_request("Invalid Android authorization nonce")
+                proof = hmac.new(
+                    android_api_token.encode("ascii"),
+                    nonce.encode("ascii"),
+                    hashlib.sha256,
+                ).hexdigest()
+                pin = getattr(app, "shell_tls_pin", None)
+                if not isinstance(pin, str):
+                    return http_bad_request("Local TLS identity unavailable")
+                bound_proof = hmac.digest(
+                    android_api_token.encode("ascii"),
+                    f"{nonce}:{pin}".encode("ascii"),
+                    "sha256",
+                ).hex()
+                return web.json_response(
+                    {"proof": proof, "tls_proof": bound_proof},
+                    headers={"Cache-Control": "no-store"},
+                )
+            supplied_tokens = (
+                request.headers.get("X-Meshchat-Android-Token"),
+                request.cookies.get("__Host-meshchat_android_token"),
+            )
+            if not any(
+                isinstance(token, str)
+                and token.isascii()
+                and hmac.compare_digest(token, android_api_token)
+                for token in supplied_tokens
+            ):
+                if path.startswith("/api/"):
+                    return http_unauthorized(
+                        "Android app authorization required",
+                        code="android_app_auth_required",
+                    )
+                return web.Response(
+                    text="Android app authorization required",
+                    status=401,
+                    headers={"Content-Type": "text/plain"},
+                )
 
         # Health check for startup probes (Electron loading page, monitors).
         if path == API_V1_PREFIX + "/status":

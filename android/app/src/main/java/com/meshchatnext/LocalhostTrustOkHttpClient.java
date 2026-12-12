@@ -69,6 +69,9 @@ public final class LocalhostTrustOkHttpClient {
                         if (!dn.contains("O=Meshchat neXt") || !dn.contains("CN=localhost")) {
                             throw new CertificateException("not a Meshchat neXt localhost certificate");
                         }
+                        if (!LocalBackendAuth.trustLocalCertificate(c)) {
+                            throw new CertificateException("localhost certificate pin mismatch");
+                        }
                     }
                 }
             };
@@ -80,6 +83,8 @@ public final class LocalhostTrustOkHttpClient {
                     (hostname, session) ->
                         "127.0.0.1".equals(hostname) || "localhost".equalsIgnoreCase(hostname)
                 )
+                .followRedirects(false)
+                .followSslRedirects(false)
                 .readTimeout(0, TimeUnit.MILLISECONDS)
                 .writeTimeout(0, TimeUnit.MILLISECONDS)
                 .connectTimeout(15, TimeUnit.SECONDS)

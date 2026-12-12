@@ -102,6 +102,7 @@ public final class MeshCoreBeaconService extends Service implements LocationList
                     .put("accuracy", location.getAccuracy()).put("timestamp", location.getTime());
                 Request.Builder builder = new Request.Builder().url("https://127.0.0.1:8012/api/v1/meshcore/team-beacon-position")
                     .header("X-CSRF-Token", csrf).post(RequestBody.create(body.toString(), MediaType.get("application/json")));
+                LocalBackendAuth.authorize(this, builder);
                 if (cookie != null && !cookie.isEmpty()) builder.header("Cookie", cookie);
                 try (Response response = LocalhostTrustOkHttpClient.get().newCall(builder.build()).execute()) {
                     if (!response.isSuccessful() || response.body() == null) throw new IllegalStateException();
@@ -140,6 +141,7 @@ public final class MeshCoreBeaconService extends Service implements LocationList
                 JSONObject body = new JSONObject().put("expected_owner", stopOwner).put("token", stopToken);
                 Request.Builder request = new Request.Builder().url("https://127.0.0.1:8012/api/v1/meshcore/team-beacon-stop")
                     .header("X-CSRF-Token", stopCsrf).post(RequestBody.create(body.toString(), MediaType.get("application/json")));
+                LocalBackendAuth.authorize(this, request);
                 if (stopCookie != null && !stopCookie.isEmpty()) request.header("Cookie", stopCookie);
                 try (Response ignored = LocalhostTrustOkHttpClient.get().newCall(request.build()).execute()) { }
             } catch (Exception ignored) { /* Backend loss already invalidates the consent session. */ }

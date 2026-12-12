@@ -10,6 +10,7 @@ import copy
 import fnmatch
 import gc
 import hashlib
+import hmac
 import importlib
 import importlib.metadata
 import json
@@ -599,10 +600,12 @@ class ReticulumMeshChat:
         defer_network_setup: bool = False,
         headless: bool = False,
         demo_mode: bool = False,
+        android_api_token: str | None = None,
     ):
         self.running = True
         self.plugins_enabled = plugins_enabled
         self.demo_mode = bool(demo_mode)
+        self.android_api_token = android_api_token
         self.auth_page_hint = auth_page_hint_from_env()
         self._memory_diag_enabled = memory_diag_enabled
         self._mem_diag = None
@@ -6091,6 +6094,9 @@ class ReticulumMeshChat:
         self.listen_host = host
         self.listen_port = port
         self.use_https = use_https
+        desktop_key = os.environ.pop("MESHCHAT_DESKTOP_PIN_KEY", None)
+        if not enable_https and (desktop_key or self.android_api_token):
+            raise RuntimeError("Native shells require HTTPS")
         if enable_https:
             custom_ssl = bool(self.ssl_cert_path and self.ssl_key_path)
             if custom_ssl:
@@ -6117,7 +6123,28 @@ class ReticulumMeshChat:
                     ssl_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
                     ssl_context.load_cert_chain(cert_path, key_path)
                     print(f"HTTPS enabled with certificate at {cert_path}", flush=True)
+                if desktop_key or self.android_api_token:
+                    pem = Path(cert_path).read_text(encoding="ascii")
+                    leaf = (
+                        pem.split("-----END CERTIFICATE-----", 1)[0]
+                        + "-----END CERTIFICATE-----"
+                    )
+                    self.shell_tls_pin = hashlib.sha256(
+                        ssl.PEM_cert_to_DER_cert(leaf)
+                    ).hexdigest()
+                    if desktop_key:
+                        # Bind the pin to this launch, even if other logs share stdout.
+                        proof = hmac.digest(
+                            bytes.fromhex(desktop_key),
+                            self.shell_tls_pin.encode("ascii"),
+                            "sha256",
+                        ).hex()
+                        print(
+                            f"MESHCHAT_TLS_PIN {self.shell_tls_pin} {proof}", flush=True
+                        )
             except Exception as e:
+                if self.android_api_token or desktop_key:
+                    raise RuntimeError("Cannot establish native shell TLS") from e
                 if custom_ssl:
                     print(f"Failed to load custom SSL certificate: {e}")
                 else:
@@ -12784,6 +12811,10 @@ def main():
         help="Enable basic authentication for the web interface. Can also be set via MESHCHAT_AUTH environment variable.",
     )
     parser.add_argument(
+        "--android-api-token",
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
         "--demo",
         action="store_true",
         default=env.demo_mode,
@@ -13112,6 +13143,7 @@ def main():
         defer_network_setup=not needs_immediate_network,
         headless=bool(args.headless),
         demo_mode=demo_mode,
+        android_api_token=args.android_api_token,
     )
 
     # store recovery on app for wiring with identity context
