@@ -59,7 +59,7 @@ Provider notes:
 
 Deployment notes:
 
-- Behind a reverse proxy, set MESHCHAT_TRUSTED_PROXIES so the app derives the public https redirect URI from X-Forwarded-* headers, and list its exact public DNS names in MESHCHAT_WEBSOCKET_ALLOWED_HOSTS. Without trusted proxies the callback URL uses the internal origin and providers reject it; without the public-host allowlist WebSocket upgrades through a DNS-named proxy are rejected.
+- Behind a reverse proxy, set MESHCHAT_TRUSTED_PROXIES so the app derives the public https redirect URI from X-Forwarded-* headers. Without trusted proxies the callback URL uses the internal origin and providers reject it.
 - Privacy mode blocks OIDC discovery, JWKS, and token requests because they are clearnet HTTP calls. SSO is unavailable while privacy mode is on.
 - The client secret is stored per identity in the config database and is never returned by the API. Rotating it just means typing a new value in the settings field.
 - If a bad OIDC config locks the UI, start with MESHCHAT_OIDC_ENABLED=0 to force it off (it wins over stored settings), or clear the other MESHCHAT_OIDC_* variables and set oidc_enabled to false in the stored config.
@@ -80,7 +80,7 @@ MESHCHAT_AUTH_BYPASS=1 skips session auth for local testing only. Do not use it 
 - Self-signed certificates are generated per identity when custom PEM files are missing.
 - Pass --ssl-cert and --ssl-key for managed certificates.
 - Use --no-https only on trusted loopback setups.
-- WebSocket upgrades require an allowed listener/public Host plus a same-authority Origin when the browser sends one. Literal IP and loopback access keep working without extra configuration; DNS names used with wildcard binds or reverse proxies must be listed in MESHCHAT_WEBSOCKET_ALLOWED_HOSTS. Missing Origin is allowed on loopback binds (and when password auth is enabled) so local non-browser tools keep working. On a non-loopback bind without password auth, a missing Origin is rejected.
+- WebSocket upgrades require a same-authority Origin when the browser sends one. Missing Origin is allowed on loopback binds (and when password auth is enabled) so local non-browser tools keep working. On a non-loopback bind without password auth, a missing Origin is rejected.
 - /ws inbound messages are rate-limited per connection. Nomad file downloads over WS are capped (default 10 MiB) and large transfers use chunked frames. Debug counters are at GET /api/v1/debug/websocket.
 
 Electron loads the UI from the local HTTPS origin served by the embedded backend.

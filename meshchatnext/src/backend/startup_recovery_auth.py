@@ -114,7 +114,7 @@ def _read_stored_auth_config(app, identity_hash: str) -> dict[str, str] | None:
         "database.db",
     )
     if not os.path.isfile(database_path):
-        return {}
+        return None
 
     placeholders = ", ".join("?" for _ in _AUTH_CONFIG_KEYS)
     uri = Path(database_path).absolute().as_uri() + "?mode=ro"

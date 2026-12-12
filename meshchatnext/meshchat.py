@@ -590,6 +590,7 @@ def _hash_auth_bootstrap_password(password: str | None) -> str | None:
 
 
 class ReticulumMeshChat:
+    auth_enabled_initial: bool = False
     DEFAULT_AUTOCONNECT_DISCOVERED_INTERFACES = 3
 
     def __init__(

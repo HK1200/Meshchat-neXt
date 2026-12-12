@@ -195,14 +195,6 @@ MESHCHAT_TRUSTED_PROXIES="10.0.0.0/8 192.168.1.2"
 
 The same value is persisted per instance as `trusted_proxy_cidrs` in <storage>/app_security.json (also writable through the app security settings API). The environment variable wins when both are set. When the direct peer matches, the app trusts X-Forwarded-Host, X-Forwarded-Proto, and X-Forwarded-Port for the WebSocket origin check and X-Forwarded-For for client-IP attribution (login lockouts and the optional web UI IP allowlist). Keep the list tight: any address in it can assert the public authority and the client IP.
 
-WebSocket upgrades also require the effective Host to be trusted independently of the browser's Origin. The configured bind hostname is trusted automatically; wildcard binds accept literal IP addresses and `localhost`, which cannot be redirected through attacker-controlled DNS. Add every public DNS hostname used by a reverse proxy or wildcard bind to `MESHCHAT_WEBSOCKET_ALLOWED_HOSTS` as a comma, semicolon, or space separated exact-name list:
-
-```bash
-MESHCHAT_WEBSOCKET_ALLOWED_HOSTS="chat.example.com meshchat.internal"
-```
-
-Do not add wildcard domains. A trusted proxy's `X-Forwarded-Host` is checked against this list, and a direct request cannot use an arbitrary matching Host and Origin to define its own trusted authority.
-
 ### TLS layouts
 
 - **TLS termination at the proxy (recommended):** run Meshchat neXt with --no-https and have the proxy send X-Forwarded-Proto. With MESHCHAT_TRUSTED_PROXIES set, https browser origins pass the WebSocket check even though the backend hop is plain HTTP.
@@ -428,7 +420,6 @@ Common flags and environment variables:
 | --restore-from-snapshot    | MESHCHAT_RESTORE_SNAPSHOT               | none                           | Restore the database from a snapshot name or path on startup                           |
 | --test-exception-message   |                                         | none                           | Throw an exception at startup (Electron error dialog testing)                          |
 | (env only)                 | MESHCHAT_TRUSTED_PROXIES                | none                           | Proxy IPs/CIDRs allowed to supply X-Forwarded-* headers (see reverse proxy section)    |
-| (env only)                 | MESHCHAT_WEBSOCKET_ALLOWED_HOSTS        | none                           | Exact public DNS names allowed for WebSocket upgrades                                  |
 | (env only)                 | MESHCHAT_LANDLOCK                       | auto                           | Linux filesystem sandbox: 1/0 to force on or off                                       |
 | (env only)                 | MESHCHAT_SECCOMP                        | auto                           | Linux seccomp syscall filter: 1/0 to force on or off                                   |
 | (env only)                 | MESHCHAT_APPCONTAINER                   | off                            | Windows AppContainer sandbox: 1 forces on, 0 forces off, auto enables with fallback    |

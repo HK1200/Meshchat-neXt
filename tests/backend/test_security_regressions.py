@@ -13,6 +13,8 @@ import secrets
 import sqlite3
 import tempfile
 import threading
+from contextlib import closing
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import bcrypt
@@ -403,6 +405,31 @@ class TestDocsVersionSymlink:
 
 class TestReticulumRecoverGuard:
     @staticmethod
+    def _persist_identity(app, temp_db):
+        # mock_app redirects live writes to temp_db. Recovery opens the
+        # identity database independently after the context is gone.
+        folder = Path(app.storage_dir) / "identities" / app.identity.hash.hex()
+        folder.mkdir(parents=True, exist_ok=True)
+        with (
+            closing(sqlite3.connect(temp_db)) as source,
+            closing(sqlite3.connect(folder / "database.db")) as target,
+        ):
+            source.backup(target)
+
+    def test_missing_database_blocks_privileged_recovery(self, mock_app, tmp_path):
+        from meshchatnext.src.backend.startup_recovery_auth import (
+            load_startup_auth_state,
+        )
+
+        with (
+            patch.object(mock_app, "storage_dir", str(tmp_path / "missing")),
+            patch.object(mock_app, "current_context", None),
+        ):
+            state = load_startup_auth_state(mock_app)
+            assert state.available is False
+            assert state.enabled is True
+
+    @staticmethod
     def _aio_app(app):
         app.session_secret_key = secrets.token_urlsafe(32)
         app.use_https = False
@@ -425,6 +452,7 @@ class TestReticulumRecoverGuard:
     async def test_degraded_recover_rejects_csrf_only_session(
         self,
         mock_app,
+        temp_db,
         payload,
     ):
         mock_app.config.auth_enabled.set(True)
@@ -432,6 +460,7 @@ class TestReticulumRecoverGuard:
             bcrypt.hashpw(b"recovery-password", bcrypt.gensalt()).decode("utf-8"),
         )
         aio_app = self._aio_app(mock_app)
+        self._persist_identity(mock_app, temp_db)
         original_context = mock_app.current_context
         mock_app.current_context = None
 
@@ -456,7 +485,11 @@ class TestReticulumRecoverGuard:
             mock_app.current_context = original_context
 
     @pytest.mark.asyncio
-    async def test_degraded_recover_accepts_valid_operator_session(self, mock_app):
+    async def test_degraded_recover_accepts_valid_operator_session(
+        self,
+        mock_app,
+        temp_db,
+    ):
         password = "recovery-password"
         mock_app.config.auth_enabled.set(True)
         mock_app.config.auth_password_hash.set(
@@ -464,6 +497,7 @@ class TestReticulumRecoverGuard:
         )
         mock_app.config.auth_session_epoch.set(7)
         aio_app = self._aio_app(mock_app)
+        self._persist_identity(mock_app, temp_db)
         original_context = mock_app.current_context
 
         try:
