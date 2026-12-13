@@ -11,12 +11,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import re
-import ssl
 import subprocess
 import time
-import urllib.request
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
@@ -115,19 +114,14 @@ def main():
             )
         return result.stdout
 
-    opener = None
+    forward = False
     battery_scope = ExitStack()
 
     def status():
         try:
-            with opener.open(
-                f"https://127.0.0.1:{args.host_port}/api/v1/status", timeout=2
-            ) as response:
-                state = json.load(response)
-                return (
-                    state.get("status") == "ok" and state.get("network_ready") is True
-                )
-        except (OSError, ValueError):
+            state = api("status")
+            return state.get("status") == "ok" and state.get("network_ready") is True
+        except (OSError, ValueError, http.client.HTTPException):
             return False
 
     try:
@@ -146,7 +140,8 @@ def main():
                 adb, args.package, report, args.grant_background_battery_access
             )
         )
-        adb("forward", f"tcp:{args.host_port}", "tcp:8012")
+        adb("forward", "--no-rebind", f"tcp:{args.host_port}", "tcp:8012")
+        forward = True
         identity_path = None
         for base in [
             f"/sdcard/Android/data/{args.package}/files",
@@ -165,10 +160,15 @@ def main():
         certificate = adb(
             "exec-out", "cat", str(Path(identity_path).parent / "ssl/cert.pem")
         )
-        context = ssl.create_default_context(cadata=certificate.decode("ascii"))
-        opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}),
-            urllib.request.HTTPSHandler(context=context),
+        from emulator_backend import emulator_api
+
+        api = emulator_api(
+            adb,
+            args.serial,
+            args.package,
+            args.host_port,
+            timeout=2,
+            certificate=certificate.decode("ascii"),
         )
         ready_deadline = time.monotonic() + args.timeout
         while not status():
@@ -278,7 +278,8 @@ def main():
         try:
             battery_scope.close()
         finally:
-            adb("forward", "--remove", f"tcp:{args.host_port}", check=False)
+            if forward:
+                adb("forward", "--remove", f"tcp:{args.host_port}", check=False)
             save()
     print(
         json.dumps(

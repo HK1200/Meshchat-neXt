@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Install a Meshchat neXt APK on a running emulator/device, launch MainActivity,
+# Install a Meshchat neXt APK on a disposable emulator, launch MainActivity,
 # and fail if the Chaquopy backend does not become healthy.
 #
-# Expects: adb on PATH, one device/emulator online, APK path as $1 or MESHCHATNEXT_APK.
+# Expects: adb on PATH, one emulator online, APK path as $1 or MESHCHATNEXT_APK.
 set -euo pipefail
 
 PACKAGE="${MESHCHATNEXT_ANDROID_PACKAGE:-com.haadkoe.meshchatnext}"
 ACTIVITY="${MESHCHATNEXT_ANDROID_ACTIVITY:-${PACKAGE}/com.meshchatnext.MainActivity}"
-STATUS_PATH="${MESHCHATNEXT_SMOKE_STATUS_PATH:-/api/v1/status}"
+STATUS_PATH="/api/v1/status"
 TIMEOUT_SEC="${MESHCHATNEXT_SMOKE_TIMEOUT_SEC:-180}"
 LOGCAT_TAG_FILTER="${MESHCHATNEXT_SMOKE_LOGCAT_FILTER:-Python|meshchat|MeshChat|chaquo|AndroidRuntime}"
 DEVICE_HTTP_PORT="${MESHCHATNEXT_SMOKE_DEVICE_PORT:-8012}"
 FORWARD_LOCAL_PORT="${MESHCHATNEXT_SMOKE_FORWARD_PORT:-18080}"
-PROBE_CURL_MAX_TIME="${MESHCHATNEXT_SMOKE_PROBE_MAX_TIME:-5}"
+PROBE_MAX_TIME="${MESHCHATNEXT_SMOKE_PROBE_MAX_TIME:-5}"
 last_probe_body=""
 
 APK="${1:-${MESHCHATNEXT_APK:-}}"
@@ -30,6 +30,12 @@ if ! command -v adb >/dev/null 2>&1; then
     exit 2
 fi
 
+export ANDROID_SERIAL="${ANDROID_SERIAL:-$(adb get-serialno)}"
+if [[ ! "$ANDROID_SERIAL" =~ ^emulator-[0-9]+$ ]] ||
+    [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" != 1 ]]; then
+    echo "Only an explicitly selected emulator is permitted" >&2
+    exit 2
+fi
 adb wait-for-device
 deadline=$((SECONDS + 120))
 until adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' | grep -qx '1'; do
@@ -63,17 +69,16 @@ teardown_adb_forward() {
 }
 
 setup_adb_forward() {
-    teardown_adb_forward
-    adb forward "tcp:${FORWARD_LOCAL_PORT}" "tcp:${DEVICE_HTTP_PORT}"
+    adb forward --no-rebind "tcp:${FORWARD_LOCAL_PORT}" "tcp:${DEVICE_HTTP_PORT}"
 }
 
-trap 'teardown_adb_forward; cleanup_logcat; rm -rf "${workdir}"' EXIT
+trap 'cleanup_logcat; rm -rf "${workdir}"' EXIT
 
 fail_with_logs() {
     local reason="$1"
     echo "::error::Android emulator smoke failed: ${reason}"
     if [[ -n "${last_probe_body}" ]]; then
-        echo "---- last /api/v1/status probe body ----"
+        echo "---- last probe result ----"
         printf '%s\n' "${last_probe_body}"
     fi
     echo "---- logcat (filtered) ----"
@@ -84,104 +89,14 @@ fail_with_logs() {
     exit 1
 }
 
-status_body_is_healthy() {
-    local body="$1"
-    if [[ -z "${body}" ]]; then
-        return 1
-    fi
-    if printf '%s' "${body}" | grep -qE '"status"[[:space:]]*:[[:space:]]*"failed"'; then
-        return 1
-    fi
-    # ok: network ready. starting: HTTP up while RNS finishes (normal on Android boot).
-    printf '%s' "${body}" | grep -qE '"status"[[:space:]]*:[[:space:]]*"(ok|starting)"'
-}
-
-probe_status_via_host_forward() {
-    local body=""
-    if ! command -v curl >/dev/null 2>&1; then
-        return 1
-    fi
-    body="$(
-        curl -ksS --max-time "${PROBE_CURL_MAX_TIME}" \
-            "https://127.0.0.1:${FORWARD_LOCAL_PORT}${STATUS_PATH}" 2>/dev/null || true
-    )"
-    if [[ -z "${body}" ]]; then
-        body="$(
-            curl -fsS --max-time "${PROBE_CURL_MAX_TIME}" \
-                "http://127.0.0.1:${FORWARD_LOCAL_PORT}${STATUS_PATH}" 2>/dev/null || true
-        )"
-    fi
-    if [[ -z "${body}" ]]; then
-        return 1
-    fi
-    last_probe_body="${body}"
-    status_body_is_healthy "${body}"
-}
-
-probe_status_via_device_shell() {
-    # Fallback when host curl or adb forward is unavailable.
-    local body=""
-    local device_base="127.0.0.1:${DEVICE_HTTP_PORT}"
-    if adb shell "command -v curl >/dev/null 2>&1" >/dev/null 2>&1; then
-        body="$(
-            adb shell "curl -ksS --max-time ${PROBE_CURL_MAX_TIME} https://${device_base}${STATUS_PATH}" \
-                2>/dev/null | tr -d '\r' || true
-        )"
-        if [[ -z "${body}" ]]; then
-            body="$(
-                adb shell "curl -fsS --max-time ${PROBE_CURL_MAX_TIME} http://${device_base}${STATUS_PATH}" \
-                    2>/dev/null | tr -d '\r' || true
-            )"
-        fi
-    elif adb shell "command -v wget >/dev/null 2>&1" >/dev/null 2>&1; then
-        body="$(
-            adb shell "wget -qO- -T ${PROBE_CURL_MAX_TIME} --no-check-certificate https://${device_base}${STATUS_PATH}" \
-                2>/dev/null | tr -d '\r' || true
-        )"
-        if [[ -z "${body}" ]]; then
-            body="$(
-                adb shell "wget -qO- -T ${PROBE_CURL_MAX_TIME} http://${device_base}${STATUS_PATH}" \
-                    2>/dev/null | tr -d '\r' || true
-            )"
-        fi
-    else
-        local py_path
-        py_path="$(printf '%s' "${STATUS_PATH}" | sed 's/\\/\\\\/g; s/"/\\"/g')"
-        body="$(
-            adb shell "python3 -c \"
-import ssl, urllib.request
-ctx = ssl._create_unverified_context()
-urls = (
-    ('https://${device_base}${py_path}', ctx),
-    ('http://${device_base}${py_path}', None),
-)
-for url, context in urls:
-    try:
-        kwargs = {'timeout': ${PROBE_CURL_MAX_TIME}}
-        if context is not None:
-            kwargs['context'] = context
-        print(urllib.request.urlopen(url, **kwargs).read().decode())
-        break
-    except Exception:
-        pass
-\"" 2>/dev/null | tr -d '\r' || true
-        )"
-    fi
-    if [[ -z "${body}" ]]; then
-        return 1
-    fi
-    last_probe_body="${body}"
-    status_body_is_healthy "${body}"
-}
-
 probe_status_ok() {
-    if probe_status_via_host_forward; then
-        return 0
-    fi
-    probe_status_via_device_shell
+    last_probe_body="$(python3 "$(dirname "$0")/../android/emulator_backend.py" \
+        --serial "$ANDROID_SERIAL" --package "$PACKAGE" --port "$FORWARD_LOCAL_PORT" \
+        --timeout "$PROBE_MAX_TIME")"
 }
 
 setup_adb_forward
+trap 'teardown_adb_forward; cleanup_logcat; rm -rf "${workdir}"' EXIT
 
 echo "Waiting up to ${TIMEOUT_SEC}s for backend health (${STATUS_PATH})"
 deadline=$((SECONDS + TIMEOUT_SEC))

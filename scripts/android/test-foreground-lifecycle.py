@@ -10,14 +10,12 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import http.cookiejar
+import http.client
 import json
 import re
 import socket
-import ssl
 import subprocess
 import time
-import urllib.request
 from pathlib import Path
 
 
@@ -73,10 +71,6 @@ def main():
                     return True
         return False
 
-    class NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, *_args, **_kwargs):
-            raise RuntimeError("Private app requests must not redirect")
-
     def wait(function, seconds=90):
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
@@ -84,7 +78,12 @@ def main():
                 value = function()
                 if value:
                     return value
-            except (OSError, ValueError, subprocess.CalledProcessError):
+            except (
+                OSError,
+                ValueError,
+                subprocess.CalledProcessError,
+                http.client.HTTPException,
+            ):
                 pass
             time.sleep(1)
         raise TimeoutError("The emulator did not meet the required lifecycle state")
@@ -109,26 +108,13 @@ def main():
             probe.bind(("127.0.0.1", args.host_port))
         adb("forward", "--no-rebind", f"tcp:{args.host_port}", "tcp:8012")
         forward = True
-        certificate = wait(
-            lambda: ssl.get_server_certificate(("127.0.0.1", args.host_port), timeout=3)
-        )
-        context = ssl.create_default_context(cadata=certificate)
-        opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}),
-            NoRedirect(),
-            urllib.request.HTTPSHandler(context=context),
-            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),
-        )
-        origin = f"https://127.0.0.1:{args.host_port}"
+        from emulator_backend import emulator_api
 
-        def api(path):
-            with opener.open(origin + "/api/v1/" + path, timeout=10) as response:
-                require(
-                    response.status == 200,
-                    "The required emulator lifecycle condition was not satisfied",
-                )
-                return json.load(response)
-
+        api = wait(
+            lambda: emulator_api(
+                adb, args.serial, args.package, args.host_port, timeout=10
+            )
+        )
         api("auth/csrf")
         wait(lambda: api("status").get("network_ready"))
         original_identity = api("config")["config"]["identity_hash"]

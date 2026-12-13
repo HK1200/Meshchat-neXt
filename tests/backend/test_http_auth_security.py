@@ -572,3 +572,73 @@ async def test_android_capability_precedes_every_public_and_auth_bypass():
     response = await call("/api/v1/identity/backup/base32")
     assert response.status == 200
     handler.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_debug_emulator_probe_requires_bound_proof_and_protected_status(tmp_path):
+    import ssl
+
+    from meshchatnext.src.ssl_self_signed import generate_ssl_certificate
+    from scripts.android.emulator_backend import emulator_api
+
+    cert = tmp_path / "cert.pem"
+    key = tmp_path / "key.pem"
+    generate_ssl_certificate(str(cert), str(key))
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    backend = MagicMock()
+    backend.android_api_token = secrets.token_urlsafe(32)
+    backend.shell_tls_pin = hashlib.sha256(
+        ssl.PEM_cert_to_DER_cert(cert.read_text())
+    ).hexdigest()
+    received = []
+
+    @web.middleware
+    async def observe(request, handler):
+        response = await handler(request)
+        received.append(
+            (
+                request.path,
+                "X-Meshchat-Android-Token" in request.headers,
+                response.status,
+            )
+        )
+        return response
+
+    async def status(request):
+        return web.json_response({"status": "ok", "network_ready": True})
+
+    app = web.Application(middlewares=[observe, create_auth_middleware(backend)])
+    app.router.add_get("/api/v1/status", status)
+
+    def adb(*args):
+        if args == ("shell", "getprop", "ro.kernel.qemu"):
+            return b"1"
+        assert args == (
+            "exec-out",
+            "run-as",
+            "com.haadkoe.meshchatnext",
+            "cat",
+            "no_backup/local_backend_api_token",
+        )
+        return backend.android_api_token.encode("ascii")
+
+    server = TestServer(app, host="127.0.0.1")
+    await server.start_server(ssl=context)
+    try:
+        api = await asyncio.to_thread(
+            emulator_api, adb, "emulator-5554", "com.haadkoe.meshchatnext", server.port
+        )
+        assert (await asyncio.to_thread(api, "status"))["network_ready"]
+        assert received == [
+            ("/.well-known/meshchat-android-auth", False, 200),
+            ("/api/v1/status", False, 401),
+            ("/api/v1/status", True, 200),
+        ]
+        received.clear()
+        backend.shell_tls_pin = "0" * 64
+        with pytest.raises(RuntimeError, match="ownership proof rejected"):
+            await asyncio.to_thread(api, "status")
+        assert received == [("/.well-known/meshchat-android-auth", False, 200)]
+    finally:
+        await server.close()
