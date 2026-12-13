@@ -52,6 +52,20 @@ public class StartupNavigationTest {
         return ready.get();
     }
 
+    // Capture structural state before ActivityScenario closes the failed app.
+    // Never include cookies, error text, page content or the actual URL.
+    private static String startupState(ActivityScenario<MainActivity> scenario) {
+        AtomicReference<String> state = new AtomicReference<>();
+        scenario.onActivity(activity -> {
+            WebView view = activity.findViewById(R.id.webView);
+            state.set("local=" + RemoteBackendUrl.isLocalBackendUrl(view.getUrl())
+                + ", visible=" + (view.getVisibility() == View.VISIBLE)
+                + ", progress=" + view.getProgress()
+                + ", errorVisible=" + (activity.findViewById(R.id.errorText).getVisibility() == View.VISIBLE));
+        });
+        return state.get();
+    }
+
     @Test public void legacyRemoteRequiresExplicitMigration() {
         Context app = InstrumentationRegistry.getInstrumentation().getTargetContext();
         SharedPreferences prefs = app.getSharedPreferences(MainActivity.SHELL_PREFS, Context.MODE_PRIVATE);
@@ -162,7 +176,7 @@ public class StartupNavigationTest {
             while (SystemClock.elapsedRealtime() < startupDeadline && !(startupReady = interfaceReady(scenario))) {
                 SystemClock.sleep(250);
             }
-            assertTrue("The real interface must render before loading the controlled mounting shell", startupReady);
+            if (!startupReady) fail("The real interface must render before loading the controlled mounting shell, " + startupState(scenario));
             AtomicReference<WebViewClient> client = new AtomicReference<>();
             java.util.concurrent.atomic.AtomicInteger requests = new java.util.concurrent.atomic.AtomicInteger();
             java.util.List<String> events = Collections.synchronizedList(new java.util.ArrayList<>());
@@ -265,7 +279,7 @@ public class StartupNavigationTest {
             while (SystemClock.elapsedRealtime() < deadline && !(ready = interfaceReady(scenario))) {
                 SystemClock.sleep(250);
             }
-            assertTrue("The real interface must render before injecting a retired error", ready);
+            if (!ready) fail("The real interface must render before injecting a retired error, " + startupState(scenario));
             // Obtain an actual WebView error instead of constructing an SDK
             // abstract class. Only an unused loopback port is contacted.
             AtomicReference<WebResourceError> capturedError = new AtomicReference<>();
