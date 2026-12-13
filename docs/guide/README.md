@@ -1,6 +1,6 @@
 # Meshchat neXt · User guide
 
-User guide for Meshchat neXt 0.1.12. Features vary by platform, firmware and peer application.
+User guide for Meshchat neXt 0.1.44. Features vary by platform, firmware and peer application.
 
 ## One app, independent services
 
@@ -31,22 +31,22 @@ Network visualiser offers separate Reticulum and MeshCore views. They describe t
 
 ## Install and use neXt on Linux
 
-The Linux desktop build brings the independent Reticulum, MeshCore and SIP services to 64-bit Intel/AMD and ARM64 computers. Choose a package matching both your processor and distribution. An Android APK is not a Linux package.
+Choose a Linux package for your distribution and processor. The desktop app supports 64-bit Intel/AMD and ARM64 computers.
 
 ### How to
 
-1. Download the matching amd64 or arm64 .deb for Mint/Ubuntu, or the x86_64 or arm64 .AppImage for a portable application. The release also supplies x86_64 RPM, Flatpak and Alpine packages. Keep the checksum file from the same release. The Alpine .apk is a Linux package, not an Android installer; no 32-bit Linux package is provided.
-2. For the .deb, open it with your system package installer and approve installation. Launch Meshchat neXt from the application menu. For AppImage, save it in a writable folder you own, allow running it as a program in file properties, then open it. Do not run neXt as root or disable its sandbox.
+1. For Mint or Ubuntu, download the amd64 or arm64 .deb. For a portable copy, choose the x86_64 or arm64 AppImage. RPM, Flatpak and Alpine packages are available for x86_64. The Alpine .apk runs only on Alpine Linux. There is no 32-bit Linux package. Check the download against SHA256SUMS.txt from the same release.
+2. Open the .deb with your system package installer and launch Meshchat neXt from the application menu. For an AppImage, allow execution in file properties and check the Ubuntu guidance below before opening it. Always run neXt as a normal user with the sandbox enabled.
 3. Close the other desktop copy before starting a replacement. Back up your existing identity and messages first. Keep the same data folder to retain your setup; Android backups and other apps may cover only supported fields, not complete history.
-4. Choose the services you want in first-start setup. Reticulum internet TCP offers rmap.world:4343; MeshCore needs its own companion. RNode and MeshCore may run together through separate connections. Close other apps holding the same USB port or Bluetooth device.
+4. Choose your services during setup. Reticulum offers rmap.world:4343 over TCP. MeshCore needs its own companion. RNode and MeshCore can run together on separate connections. Close other apps using the same USB port or Bluetooth device.
 5. For USB use a data cable, refresh devices and choose the correct radio. If Linux denies serial access, grant your user the distribution’s serial-device group permission and sign out/in; do not make the port world-writable. For MeshCore BLE, enable the system Bluetooth service, close the phone connection and refresh/select the companion in neXt.
 6. For SIP, use Settings → SIP and your own provider credentials. Select the usable Wi-Fi, mobile or wired connections. Allow your desktop microphone and notifications; test incoming calls and two-way speech. Secure password saving requires an available, unlocked Secret Service keyring.
 7. Keep the computer awake for continuous reception. After waking or reconnecting a cable, check each service’s connection state; reconnect or refresh the USB device if necessary. Sleeping a computer pauses communication.
 
 ### Keep in mind
 
-- Debian and AppImage packages require GLIBC 2.38 or newer. Mint 22 / Ubuntu 24.04 are the baseline. Ubuntu 26.04 amd64 passed installed DEB and scoped AppImage desktop checks with Chromium sandboxing enabled; this does not qualify every ARM64 board or desktop environment.
-- On Ubuntu 26.04, prefer the matching .deb. A portable AppImage needs the documented protected installation path and scoped AppArmor setup; stock double-click is not qualified. Keep Chromium sandboxing enabled. APPIMAGE_EXTRACT_AND_RUN=1 addresses mounting only; it does not resolve Ubuntu’s namespace restriction. See [Linux setup](../en/platform-guides/linux-desktop.md) and [updates](../en/updates.md).
+- Debian and AppImage packages require GLIBC 2.38 or newer. Mint 22 and Ubuntu 24.04 are the baseline. On Ubuntu 26.04 amd64, prefer the .deb. The AppImage passed launch checks there only at a protected path with a scoped AppArmor profile.
+- If an AppImage cannot mount, install compatible FUSE support or try APPIMAGE_EXTRACT_AND_RUN=1. Neither step resolves a sandbox restriction. Keep the sandbox enabled.
 - Radio GPS position telemetry and the computer’s own GPS are separate. Optional automatic team sharing uses an explicitly configured localhost GPSD receiver with fresh time/accuracy data and your consent. A T1000-E position alone does not verify that GPSD sharing works.
 
 ## Update a Linux installation
@@ -63,13 +63,13 @@ Linux updates use a separate signed feed from Android. The AppImage and Debian p
 
 ### Keep in mind
 
-- The first Linux release already contains signed update support. Its linux-stable feed is independent of the Android latest-release feed.
+- Linux uses the signed linux-stable feed. Direct Android installs check android-stable and the shared signed feed. Google Play manages updates for Play installs.
 - Back up before upgrades. A rollback application copy is not a backup of your message database.
 - Never apply an Android APK on Linux or replace a Linux AppImage with a package intended for another operating system.
 
 ## Install an Android app update
 
-neXt verifies official updates before handing the APK to Android. Downloading an update and installing it are separate steps.
+If you installed neXt through Google Play, open its Play Store page and tap Update when available. The steps below apply to direct APK installs.
 
 ### How to
 
@@ -85,13 +85,29 @@ neXt verifies official updates before handing the APK to Android. Downloading an
 - The installer rechecks the file, app identity, signing certificate and version before opening Android’s confirmation.
 - Updates preserve the existing Android permission for full-screen incoming SIP calls. A user who has not allowed it can enable it from SIP settings.
 
+## Reconnect after an update
+
+If an update opens a setup screen or the network list looks empty, keep the existing installation and data folders. First check which server and profile you opened.
+
+### How to
+
+1. On Android, if Update remote backend appears, confirm the HTTPS address, port and any path with the server operator. Use a certificate trusted by Android. Enter the address and tap Save address.
+2. Choose Cancel to close the app and keep the saved address. Choosing “Use local backend” clears that address and opens the on-device profile. Conversations stay on the server.
+3. On a desktop server, keep access local while updating from 0.1.44. If you rely on --auth or MESHCHAT_AUTH=true, include it on every launch. Check that a private browser window requires sign-in, then repeat after restarting the server.
+4. If startup reports a damaged Reticulum configuration, close neXt and back up both the profile and the Reticulum folder. Check for a saved config.corrupt.* file beside config. Restore a known working config or repair a copy, then review the enabled interfaces before restarting.
+
+### Keep in mind
+
+- Offline recovery builds leave interfaces off after repairing a damaged file. If the original cannot be saved, recovery stops. Older builds can turn on LAN discovery during repair.
+- Keep saved configurations private. They may contain keys and connection details. Leave passwords and tokens out of server addresses and support reports.
+
 ## Start here: one app, separate networks
 
 Meshchat neXt puts several communications tools in one place. You can use just one or combine them. Combining the screens does not combine their networks, accounts or radio protocols.
 
 ### How to
 
-1. On Linux, start with the Install and use neXt on Linux topic. On Android, install the APK matching your architecture: ARM64 (64-bit ARM), ARMv7 (32-bit ARM), or x86_64 (64-bit Intel/AMD). Android 7 or later is supported; SIP calling requires Android 9 or later.
+1. On Linux, start with the Install and use neXt on Linux topic. On Android, use Google Play if you have access. For direct installs, choose the APK matching your processor (ARM64, ARMv7 or x86_64). Use Android 7 or later for the app and Android 9 or later for SIP calling.
 2. Choose what you actually need: Reticulum, MeshCore, SIP, or any combination. You can change the visible features later in Settings → App features.
 3. For Reticulum, choose a network interface: internet TCP, local network, an RNode radio, or several. For MeshCore, connect a separate companion radio. For SIP, supply your provider account.
 4. Check the network label before messaging, sharing an identity or calling. The same person can have several unrelated addresses.
@@ -112,7 +128,7 @@ Start with the equipment and experience you have. There is no requirement to buy
 
 ### How to
 
-1. No radio yet? Try Reticulum over TCP. During setup choose Internet · TCP; the preferred editable preset is rmap.world:4343. A working internet connection is required.
+1. No radio yet? Choose Internet · TCP in setup. The preferred server is rmap.world:4343. You can edit it in Server details. This option needs an internet connection.
 2. Already use Reticulum? Keep or import your private identity, then add the interfaces you use. A public contact address is not an identity backup.
 3. Already use MeshCore? Keep the companion’s existing identity and configuration, or preview a recognized backup. Stop the other app’s connection to that companion before connecting neXt.
 4. Want team maps? Establish ordinary MeshCore text messaging first. Then configure a private team channel in Map. Add Radio2 only for supported media features.
@@ -164,7 +180,7 @@ An internet entry point provides a path into Reticulum. Local automatic discover
 
 ### How to
 
-1. In first launch select Internet · TCP to add RMAP on ports 4343 and 4242, WashMesh, and Chicagoland Mesh. Expand Server details to change the preferred host or port. If neXt is already configured, open RNS Interfaces and select **Add default internet peers**.
+1. During first launch, select Internet · TCP to add RMAP on ports 4343 and 4242, WashMesh and Chicagoland Mesh. Expand Server details to change the preferred host or port. If neXt is already configured, open RNS Interfaces and select Add default internet peers.
 2. Select Nearby devices on the same network for LAN discovery if desired. Both peers need access to that local network; guest Wi-Fi/client isolation may block them.
 3. After setup, inspect Interfaces. Check connection state before assuming a lack of announces means the app is broken.
 4. For an existing manually configured TCP interface, check whether bootstrap-only filtering is appropriate. First-launch reception setup removes that filtering from enabled outbound TCP connections; it does not remove private interface boundaries.
@@ -861,6 +877,10 @@ No. It is a local reading aid. Checklists save browser progress only; no keys, r
 
 ## Sources and compatibility references
 
+- [Meshchat neXt releases](https://github.com/HK1200/Meshchat-neXt/releases)
+
+- [Meshchat neXt issue tracker](https://github.com/HK1200/Meshchat-neXt/issues)
+
 - [Reticulum manual](https://reticulum.network/manual/)
 
 - [LXMF reference implementation](https://github.com/markqvist/LXMF)
@@ -881,4 +901,4 @@ No. It is a local reading aid. Checklists save browser progress only; no keys, r
 
 ## Review boundaries
 
-This guide describes Meshchat neXt 0.1.12. Compatibility is specific to the firmware, codec, server and package in use; it does not imply support for every ATAK deployment. A firmware assistant is not included. External projects and firmware change. Check the exact neXt release notes and hardware before flashing.
+This guide describes Meshchat neXt 0.1.44. Compatibility is specific to the firmware, codec, server and package in use; it does not imply support for every ATAK deployment. A firmware assistant is not included. External projects and firmware change. Check the exact neXt release notes and hardware before flashing.

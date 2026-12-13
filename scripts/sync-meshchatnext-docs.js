@@ -56,6 +56,9 @@ if (!fs.existsSync(srcDir)) {
     process.exit(1);
 }
 
+// Generate the offline edition from the current articles and release version before copying.
+require("./export-field-guide.cjs");
+
 fs.mkdirSync(destDir, { recursive: true });
 
 const sourceRelPaths = new Set();
