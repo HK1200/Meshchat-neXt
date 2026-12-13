@@ -45,6 +45,21 @@ on another computer. Keep backups outside the application installation folder.
    credentials, private identity files and full profile backups out of public
    issues.
 
+## If Reticulum fails before you can sign in
+
+When authentication is enabled, network recovery requires an authorized
+session. Keep any signed-in window open. If a new sign-in returns HTTP 503
+during startup, the identity context may still be unavailable. Keep
+authentication enabled.
+
+If the error identifies a Reticulum configuration problem and you cannot
+sign in, close neXt and back up both folders as described above. Check the
+active Reticulum `config` file against a known working copy. Correct the
+reported setting or restore that file from your backup. Reopen neXt with
+the same profile and check your identity, message history and interfaces.
+An unreadable configuration can trigger automatic repair with default
+interfaces, so review them before reconnecting.
+
 ## If calls, radios or messages stop
 
 Check each service separately. Reticulum TCP peers have independent status;
