@@ -85,6 +85,25 @@ def preload_source_digest(path):
     return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
+def profile_certificate(profile):
+    # The listener can start before an identity context exists. In that case
+    # storage_path points at the profile's storage directory instead.
+    candidates = [
+        path
+        for pattern in ("storage/ssl/cert.pem", "storage/identities/*/ssl/cert.pem")
+        for path in profile.glob(pattern)
+        if path.is_file()
+    ]
+    if not candidates:
+        return None
+    if len(candidates) != 1:
+        raise ValueError("Ambiguous test profile TLS certificates")
+    cert = candidates[0]
+    if not cert.resolve(strict=True).is_relative_to(profile.resolve(strict=True)):
+        raise ValueError("TLS certificate outside the isolated profile")
+    return cert
+
+
 def graphical_smoke(backend, output, version):
     backend_result = backend_smoke(backend, output, version)
     executable = desktop_executable(backend)
@@ -158,11 +177,11 @@ def graphical_smoke(backend, output, version):
                         )
                     try:
                         # Trust only the leaf generated inside this isolated test profile.
-                        certs = list(profile.glob("storage/identities/*/ssl/cert.pem"))
-                        if len(certs) != 1:
+                        cert = profile_certificate(profile)
+                        if cert is None:
                             time.sleep(0.5)
                             continue
-                        tls.load_verify_locations(cafile=str(certs[0]))
+                        tls.load_verify_locations(cafile=str(cert))
                         status = get("/api/v1/status")
                         if status.get("ui_ready") and status.get("network_ready"):
                             break
