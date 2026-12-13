@@ -1,6 +1,8 @@
 package com.meshchatnext;
 
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.SystemClock;
 import android.view.View;
@@ -22,6 +24,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import static androidx.test.espresso.Espresso.onView;
+import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.action.ViewActions.closeSoftKeyboard;
+import static androidx.test.espresso.action.ViewActions.replaceText;
+import static androidx.test.espresso.assertion.ViewAssertions.matches;
+import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.withHint;
+import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static org.junit.Assert.*;
 
 /** Exercise cold-start document readiness and late WebView errors. */
@@ -40,6 +50,41 @@ public class StartupNavigationTest {
         });
         assertTrue("WebView did not answer the readiness query", answered.await(10, TimeUnit.SECONDS));
         return ready.get();
+    }
+
+    @Test public void legacyRemoteRequiresExplicitMigration() {
+        Context app = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        SharedPreferences prefs = app.getSharedPreferences(MainActivity.SHELL_PREFS, Context.MODE_PRIVATE);
+        String key = MainActivity.PREF_REMOTE_BACKEND_URL;
+        String legacy = "http://fixture.invalid:9337";
+        assertTrue("Disposable emulator only", android.os.Build.HARDWARE.startsWith("ranchu")
+            || android.os.Build.HARDWARE.startsWith("goldfish"));
+        assertFalse("Requires an unconfigured emulator", prefs.contains(key));
+        Map<String, ?> before = prefs.getAll();
+        try {
+            assertTrue(prefs.edit().putString(key, legacy).commit());
+            try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+                onView(withHint(R.string.remote_backend_https_hint)).perform(replaceText(legacy), closeSoftKeyboard());
+                onView(withText(R.string.remote_backend_save)).perform(click());
+                onView(withText(R.string.remote_backend_update_title)).check(matches(isDisplayed()));
+                scenario.onActivity(activity -> {
+                    WebView view = activity.findViewById(R.id.webView);
+                    assertNull(view.getUrl());
+                });
+                assertEquals(legacy, prefs.getString(key, null));
+                onView(withText(android.R.string.cancel)).perform(click());
+            }
+            assertEquals(legacy, prefs.getString(key, null));
+            try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+                onView(withText(R.string.remote_backend_use_local)).perform(click());
+                assertFalse(prefs.contains(key));
+                for (String name : before.keySet()) {
+                    assertEquals(before.get(name), prefs.getAll().get(name));
+                }
+            }
+        } finally {
+            assertTrue(prefs.edit().remove(key).commit());
+        }
     }
 
     @Test public void nonApplicationDocumentKeepsTheStartupOverlay() throws Exception {

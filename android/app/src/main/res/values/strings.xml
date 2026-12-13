@@ -36,6 +36,10 @@
     <string name="share_apk_chooser_title">Share Meshchat neXt APK</string>
     <string name="share_apk_failed">Could not prepare APK to share</string>
     <string name="share_apk_unavailable">App package not found</string>
+    <string name="remote_backend_update_title">Update remote backend</string>
+    <string name="remote_backend_update_message">Your saved address can no longer be used. Enter the HTTPS address of a server with a trusted certificate, or choose the on-device backend. Cancel keeps your saved address and closes the app.</string>
+    <string name="remote_backend_https_hint">Enter a remote HTTPS address</string>
+    <string name="remote_backend_save">Save address</string>
     <string name="remote_backend_unreachable_title">Remote backend unreachable</string>
     <string name="remote_backend_unreachable_message">Could not open the configured Meshchat neXt backend URL. Use the on-device backend, or keep trying if the desktop or server is still starting.</string>
     <string name="remote_backend_use_local">Use local backend</string>
