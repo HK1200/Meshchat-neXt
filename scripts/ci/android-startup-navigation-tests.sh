@@ -23,7 +23,8 @@ collect_failure() {
 trap collect_failure ERR
 
 adb install -r -t --no-incremental "$test_apk"
-for method in nonApplicationDocumentKeepsTheStartupOverlay \
+for method in legacyRemoteRequiresExplicitMigration \
+    nonApplicationDocumentKeepsTheStartupOverlay \
     lateConnectionErrorDoesNotBlankTheRenderedInterface \
     validAppShellCanFinishMountingWithoutBeingReloaded; do
     MESHCHATNEXT_SMOKE_TIMEOUT_SEC=180 bash scripts/ci/android-emulator-smoke.sh "$apk"

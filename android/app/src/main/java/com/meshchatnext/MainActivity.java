@@ -39,6 +39,7 @@ import android.webkit.WebBackForwardList;
 import android.webkit.WebHistoryItem;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -126,6 +127,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean startupNavigationInFlight = false;
     private int startupNavigationGeneration = 0;
     private boolean backendFailed = false;
+    private boolean choosingBackend;
     private boolean activityResumedForService = false;
     private int meshchatServerStartAttempts = 0;
     private int connectionAttempts = 0;
@@ -279,7 +281,7 @@ public class MainActivity extends AppCompatActivity {
         String savedRemote = getSharedPreferences(SHELL_PREFS, MODE_PRIVATE)
             .getString(PREF_REMOTE_BACKEND_URL, null);
         if (!RemoteBackendUrl.isValid(savedRemote)) {
-            offerSwitchToLocalBackend("Remote backend requires a trusted HTTPS URL.", null);
+            showRemoteBackendMigration();
             return;
         }
         final boolean remoteBackend = isRemoteBackendMode();
@@ -711,7 +713,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void ensureConnectionServiceWhileVisible() {
-        if (!activityResumedForService || isFinishing() || backendFailed) return;
+        if (!activityResumedForService || isFinishing() || backendFailed || choosingBackend) return;
         try {
             ContextCompat.startForegroundService(this, new Intent(this, MeshChatForegroundService.class));
         } catch (IllegalStateException | SecurityException unavailable) {
@@ -1122,6 +1124,39 @@ public class MainActivity extends AppCompatActivity {
         }
         finishAffinity();
         android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
+    // No backend has started yet. Do not load the previous HTTP URL or assume
+    // that replacing its scheme or port would reach the same server.
+    private void showRemoteBackendMigration() {
+        choosingBackend = true;
+        EditText address = new EditText(this);
+        address.setSingleLine();
+        address.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+            | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        address.setHint(R.string.remote_backend_https_hint);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(R.string.remote_backend_update_title)
+            .setMessage(R.string.remote_backend_update_message)
+            .setView(address)
+            .setPositiveButton(R.string.remote_backend_save, null)
+            .setNeutralButton(R.string.remote_backend_use_local, (which, button) -> {
+                persistRemoteBackendUrl(null);
+                recreate();
+            })
+            .setNegativeButton(android.R.string.cancel, (which, button) -> finish())
+            .setOnCancelListener(which -> finish())
+            .show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            String url = RemoteBackendUrl.normalize(address.getText().toString());
+            if (url == null) {
+                address.setError(getString(R.string.remote_backend_https_hint));
+                return;
+            }
+            persistRemoteBackendUrl(url);
+            dialog.dismiss();
+            recreate();
+        });
     }
 
     private void offerSwitchToLocalBackend(String title, @Nullable String detail) {

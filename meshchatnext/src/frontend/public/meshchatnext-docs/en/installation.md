@@ -33,6 +33,19 @@ for continuous reception; sleep can pause calls and messages. See
 [desktop backup and recovery](platform-guides/desktop-recovery.md) before
 moving between portable and installed copies or troubleshooting startup.
 
+## Updating an Android remote connection
+
+If **Update remote backend** appears after an upgrade, the saved address needs
+attention. The Android app requires a remote HTTPS address with a certificate
+trusted by the device. Check the server address and port with its administrator
+before choosing **Save address**. A server that only offers HTTP needs HTTPS
+configured first.
+
+**Cancel** closes the app and keeps the old address for your next launch.
+**Use local backend** clears the remote address and opens the on-device profile.
+It does not copy messages or identities from the server. Keep the app installed
+and leave its data in place.
+
 ## Android: background calls and messages
 
 Open **Settings → Permission checkup** and review the explanation for each feature.
