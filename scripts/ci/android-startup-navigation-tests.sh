@@ -9,7 +9,7 @@ apk="${1:?usage: android-startup-navigation-tests.sh app.apk test.apk}"
 test_apk="${2:?usage: android-startup-navigation-tests.sh app.apk test.apk}"
 [[ -f "$apk" && -f "$test_apk" ]]
 export ANDROID_SERIAL="${ANDROID_SERIAL:-$(adb get-serialno)}"
-if [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" != 1 ]]; then
+if [[ ! "$ANDROID_SERIAL" =~ ^emulator-[0-9]+$ ]] || [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" != 1 ]]; then
     echo "Startup instrumentation requires a disposable emulator" >&2
     exit 1
 fi

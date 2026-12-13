@@ -163,3 +163,29 @@ def test_foreground_lifecycle_rejects_unsafe_targets_before_adb(
     )
     assert result.returncode == 2
     assert not (tmp_path / "must-not-exist.json").exists()
+
+
+@pytest.mark.parametrize("serial", ["physical", "192.168.0.33:41865", "emulator-5554"])
+def test_smoke_requires_emulator_before_install(tmp_path, serial):
+    marker = tmp_path / "commands"
+    adb = tmp_path / "adb"
+    adb.write_text('#!/bin/sh\necho "$*" >> "$MARKER"\necho 0\n')
+    adb.chmod(0o700)
+    env = dict(
+        os.environ,
+        PATH=str(tmp_path) + os.pathsep + os.environ["PATH"],
+        ANDROID_SERIAL=serial,
+        MARKER=str(marker),
+    )
+    for script in (_SCRIPT, _SCRIPT.with_name("android-startup-navigation-tests.sh")):
+        result = subprocess.run(
+            ["bash", str(script), str(adb), str(adb)],
+            env=env,
+            capture_output=True,
+            timeout=5,
+        )
+        assert result.returncode != 0
+    commands = marker.read_text().splitlines() if marker.exists() else []
+    assert commands == (
+        ["shell getprop ro.kernel.qemu"] * 2 if serial.startswith("emulator-") else []
+    )
