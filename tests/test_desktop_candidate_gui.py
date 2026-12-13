@@ -112,3 +112,32 @@ def test_preload_hash_matches_checkout_newlines_without_changing_files(tmp_path)
     assert module.preload_source_digest(generated) != module.preload_source_digest(
         checkout
     )
+
+
+def test_desktop_certificate_before_and_after_identity_start(tmp_path):
+    root = tmp_path / "storage/ssl/cert.pem"
+    identity = tmp_path / "storage/identities/fixture/ssl/cert.pem"
+    assert module.profile_certificate(tmp_path) is None
+    root.parent.mkdir(parents=True)
+    root.touch()
+    assert module.profile_certificate(tmp_path) == root
+    identity.parent.mkdir(parents=True)
+    identity.touch()
+    with pytest.raises(ValueError, match="Ambiguous"):
+        module.profile_certificate(tmp_path)
+    root.unlink()
+    assert module.profile_certificate(tmp_path) == identity
+
+
+def test_desktop_certificate_cannot_follow_an_external_link(tmp_path):
+    profile = tmp_path / "profile"
+    cert = profile / "storage/ssl/cert.pem"
+    cert.parent.mkdir(parents=True)
+    outside = tmp_path / "external.pem"
+    outside.touch()
+    try:
+        cert.symlink_to(outside)
+    except OSError:
+        pytest.skip("Creating symbolic links is unavailable")
+    with pytest.raises(ValueError, match="outside"):
+        module.profile_certificate(profile)
