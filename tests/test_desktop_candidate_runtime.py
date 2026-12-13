@@ -125,3 +125,54 @@ def test_verified_archive_bytes_are_preserved_and_extracted(tmp_path):
     )
     assert (tmp_path / "out/safe.exe").read_bytes() == b"synthetic"
     assert hashlib.sha256(archive.read_bytes()).hexdigest() == expected
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_packaged_auth_rejects_anonymous_access_and_requires_a_fresh_login(first):
+    from urllib.error import HTTPError
+
+    calls = []
+
+    def request(path, body=None, *, method="GET"):
+        calls.append((path, method))
+        if path.endswith("/status"):
+            return {
+                "auth_enabled": True,
+                "authenticated": len(calls) > 1,
+                "password_set": not first,
+            }
+        if path.endswith("/config"):
+            raise HTTPError(path, 401, "login required", {}, None)
+        assert body == {"password": "fixture"}
+        return {}
+
+    module.verify_sign_in(request, "fixture", first_start=first)
+    assert calls == [
+        ("/api/v1/auth/status", "GET"),
+        ("/api/v1/config", "GET"),
+        ("/api/v1/auth/setup" if first else "/api/v1/auth/login", "POST"),
+        ("/api/v1/auth/status", "GET"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "enabled,authenticated,password_set",
+    [
+        (False, False, False),
+        (True, True, False),
+        (True, False, True),
+        (True, False, False),
+    ],
+)
+def test_packaged_auth_rejects_ignored_flag_stale_cookie_or_public_config(
+    enabled, authenticated, password_set
+):
+    def request(path):
+        return {
+            "auth_enabled": enabled,
+            "authenticated": authenticated,
+            "password_set": password_set,
+        }
+
+    with pytest.raises(ValueError):
+        module.verify_sign_in(request, "fixture", first_start=True)

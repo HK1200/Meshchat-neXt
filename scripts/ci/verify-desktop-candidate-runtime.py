@@ -8,6 +8,7 @@ import http.cookiejar
 import json
 import os
 import re
+import secrets
 import shutil
 import signal
 import socket
@@ -119,7 +120,35 @@ def stop_owned(process):
 
 
 def smoke(executable, output, version):
-    profile = output / "isolated-profile"
+    proof = _profile_smoke(executable, output, version, protected=False)
+    proof["password_auth"] = _profile_smoke(executable, output, version, protected=True)
+    return proof
+
+
+def verify_sign_in(request, password, *, first_start):
+    state = request("/api/v1/auth/status")
+    if (
+        state.get("auth_enabled") is not True
+        or state.get("authenticated") is not False
+        or state.get("password_set") is not (not first_start)
+    ):
+        raise ValueError("Unexpected packaged authentication state under --auth")
+    try:
+        request("/api/v1/config")
+    except urllib.error.HTTPError as error:
+        if error.code != 401:
+            raise
+        error.close()
+    else:
+        raise ValueError("Anonymous configuration request succeeded under --auth")
+    action = "setup" if first_start else "login"
+    request(f"/api/v1/auth/{action}", {"password": password}, method="POST")
+    if request("/api/v1/auth/status").get("authenticated") is not True:
+        raise ValueError("Packaged sign-in failed")
+
+
+def _profile_smoke(executable, output, version, *, protected):
+    profile = output / ("protected-profile" if protected else "isolated-profile")
     rns = profile / ".reticulum"
     rns.mkdir(parents=True)
     (rns / "config").write_text(
@@ -134,13 +163,14 @@ def smoke(executable, output, version):
         def redirect_request(self, *args, **kwargs):
             raise ValueError("The isolated backend must not redirect requests")
 
+    cookies = http.cookiejar.CookieJar()
     client = urllib.request.build_opener(
         NoRedirect(),
         urllib.request.ProxyHandler({}),
-        urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),
+        urllib.request.HTTPCookieProcessor(cookies),
     )
 
-    def request(path, data=None):
+    def request(path, data=None, *, method="PATCH"):
         body = json.dumps(data).encode() if data is not None else None
         headers = {"Origin": base, "Content-Type": "application/json"}
         if data is not None:
@@ -150,7 +180,7 @@ def smoke(executable, output, version):
             base + path,
             body,
             headers,
-            method="PATCH" if data is not None else "GET",
+            method=method if data is not None else "GET",
         )
         with client.open(req, timeout=5) as response:
             value = response.read(4 * 1024 * 1024)
@@ -172,10 +202,15 @@ def smoke(executable, output, version):
         for key, value in os.environ.items()
         if not key.startswith("MESHCHAT_")
     }
+    password = secrets.token_urlsafe(32)
+    if protected:
+        command.append("--auth")
+    prefix = "protected" if protected else "backend"
     initial = None
     rounds = []
     for attempt in range(2):
-        with (output / f"backend-start-{attempt}.log").open("wb") as log:
+        cookies.clear()
+        with (output / f"{prefix}-start-{attempt}.log").open("wb") as log:
             process = subprocess.Popen(
                 command,
                 cwd=executable.parent,
@@ -209,6 +244,8 @@ def smoke(executable, output, version):
                     )
                 if status["version"] != version or not status.get("is_loopback_bind"):
                     raise ValueError("Wrong packaged version or listening address")
+                if protected:
+                    verify_sign_in(request, password, first_start=attempt == 0)
                 if request("/api/v1/reticulum/interfaces")["interfaces"]:
                     raise ValueError(
                         "Offline qualification unexpectedly configured a network interface"
@@ -256,6 +293,7 @@ def smoke(executable, output, version):
                 rounds.append(
                     {
                         "startup_ready": True,
+                        "anonymous_configuration_denied_and_sign_in_verified": protected,
                         "frontend_served": True,
                         "version": version,
                         "loopback_only": True,

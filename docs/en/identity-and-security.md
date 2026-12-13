@@ -31,7 +31,11 @@ Announce records store signal metadata and parsed app data for display names and
 
 ## Web UI authentication
 
-Optional HTTP basic authentication is enabled with --auth or MESHCHAT_AUTH=true. Sessions use encrypted cookies. Mutating API requests require CSRF tokens.
+Use `--auth` or `MESHCHAT_AUTH=true` on every launch to require sign-in. Sessions use encrypted cookies. Mutating API requests require CSRF tokens.
+
+When upgrading from v0.1.44, keep the server bound to loopback until you verify sign-in. That version could ignore the startup option after loading a profile. Open a private browser window and confirm it prompts for sign-in before showing private data. Repeat after restarting. Check the saved authentication setting on each profile.
+
+For unattended first setup, supply `MESHCHAT_AUTH_PASSWORD` through a private environment variable. This seeds a password only when none exists. Remove the variable after setup and keep authentication enabled. For remote interactive setup, use the single-use token printed on the server console. Keep tokens and passwords out of screenshots, logs you share and support requests.
 
 Access attempts are logged. Repeated failures can trigger lockout when auth is enabled.
 
