@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -80,18 +81,18 @@ final class LocalBackendAuth {
         Request request = new Request.Builder()
             .url(LOCAL_BACKEND_ORIGIN + "/.well-known/meshchat-android-auth?nonce=" + nonce)
             .build();
+        AtomicReference<X509Certificate> probeLeaf = new AtomicReference<>();
         try (
-            Response response = LocalhostTrustOkHttpClient.ownershipProbe().newBuilder()
-                .callTimeout(3, java.util.concurrent.TimeUnit.SECONDS)
-                .build().newCall(request).execute()
+            Response response = LocalhostTrustOkHttpClient.ownershipProbe(probeLeaf)
+                .newCall(request).execute()
         ) {
             if (!response.isSuccessful() || response.body() == null) {
                 return false;
             }
-            if (response.handshake() == null || response.handshake().peerCertificates().isEmpty()) {
+            X509Certificate leaf = probeLeaf.get();
+            if (response.handshake() == null || leaf == null) {
                 return false;
             }
-            X509Certificate leaf = (X509Certificate) response.handshake().peerCertificates().get(0);
             String pin = hex(sha256(leaf.getEncoded()));
             String proof = new JSONObject(response.peekBody(4096).string()).optString("tls_proof", "");
             String expected = hmacHex(token, nonce + ":" + pin);

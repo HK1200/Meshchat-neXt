@@ -4,6 +4,7 @@ import java.security.SecureRandom;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
@@ -12,8 +13,8 @@ import javax.net.ssl.X509TrustManager;
 import okhttp3.OkHttpClient;
 
 /**
- * OkHttp for HTTPS to the embedded Meshchat neXt server on 127.0.0.1 only (self-signed cert, same
- * as WebView SSL ignore). Do not use for public hosts.
+ * HTTPS for the embedded loopback backend. Only the credential-free ownership
+ * challenge may precede pinning the self-signed leaf.
  */
 public final class LocalhostTrustOkHttpClient {
     private static OkHttpClient instance;
@@ -23,18 +24,23 @@ public final class LocalhostTrustOkHttpClient {
 
     public static synchronized OkHttpClient get() {
         if (instance == null) {
-            instance = build(false);
+            instance = build(null);
         }
         return instance;
     }
 
     // Never reuse pre-authentication TLS sessions for credential-bearing traffic.
-    static OkHttpClient ownershipProbe() {
-        return build(true);
+    static OkHttpClient ownershipProbe(AtomicReference<X509Certificate> leaf) {
+        // A fresh TLS context, one connection and no redirects per challenge.
+        leaf.set(null);
+        return build(leaf).newBuilder()
+            .retryOnConnectionFailure(false)
+            .callTimeout(3, TimeUnit.SECONDS)
+            .build();
     }
 
     @SuppressWarnings("CustomX509TrustManager")
-    private static OkHttpClient build(boolean ownershipProbe) {
+    private static OkHttpClient build(AtomicReference<X509Certificate> probeLeaf) {
         try {
             final TrustManager[] allTrust = new TrustManager[] {
                 new X509TrustManager() {
@@ -50,6 +56,10 @@ public final class LocalhostTrustOkHttpClient {
                     public void checkServerTrusted(X509Certificate[] chain, String authType)
                             throws CertificateException {
                         validate(chain);
+                        // OkHttp may expose an empty cleaned peer chain for a
+                        // self-signed cert. Keep the actual validated TLS leaf
+                        // private to this challenge until the HMAC verifies.
+                        if (probeLeaf != null) probeLeaf.set(chain[0]);
                     }
 
                     @Override
@@ -74,7 +84,7 @@ public final class LocalhostTrustOkHttpClient {
                         if (!dn.contains("O=Meshchat neXt") || !dn.contains("CN=localhost")) {
                             throw new CertificateException("not a Meshchat neXt localhost certificate");
                         }
-                        if (!ownershipProbe && !LocalBackendAuth.trustLocalCertificate(c)) {
+                        if (probeLeaf == null && !LocalBackendAuth.trustLocalCertificate(c)) {
                             throw new CertificateException("localhost certificate pin mismatch");
                         }
                     }
@@ -83,6 +93,7 @@ public final class LocalhostTrustOkHttpClient {
             SSLContext sc = SSLContext.getInstance("TLS");
             sc.init(null, allTrust, new SecureRandom());
             return new OkHttpClient.Builder()
+                .proxy(java.net.Proxy.NO_PROXY)
                 .sslSocketFactory(sc.getSocketFactory(), (X509TrustManager) allTrust[0])
                 .hostnameVerifier(
                     (hostname, session) ->
