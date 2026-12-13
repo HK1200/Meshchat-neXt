@@ -2033,8 +2033,8 @@ class ReticulumMeshChat:
     def _ensure_reticulum_config(self, materialize: bool = True):
         """Normalize reticulum_config_dir and optionally ensure a config file exists.
 
-        When materialize is true (default), write RNS stock defaults if the file
-        is missing or lacks required sections so first Reticulum startup is reliable.
+        Use stock defaults only for a new file. Preserve readable settings
+        and recover damaged files without enabling a new interface.
 
         API handlers that must distinguish a missing file (e.g. raw config GET) pass
         materialize=False to only normalize the directory path.
@@ -2052,20 +2052,12 @@ class ReticulumMeshChat:
                 os.makedirs(config_dir, exist_ok=True)
             self._write_rns_reticulum_default_config_file(config_path)
         else:
-            # Try to load the existing file. If it is readable, preserve the
-            # user content and only add missing top-level sections. If it is
-            # not readable, fall through to the backup-and-default repair path.
             from RNS.vendor.configobj import ConfigObj
 
             try:
-                cfg = ConfigObj(config_path)
-            except Exception:
-                repair_unparseable_reticulum_config(
-                    config_path,
-                    write_default=self._write_rns_reticulum_default_config_file,
-                )
-                if not reticulum_config_has_required_sections(config_path):
-                    self._write_rns_reticulum_default_config_file(config_path)
+                cfg = ConfigObj(config_path, file_error=True)
+            except (ValueError, SyntaxError):
+                repair_unparseable_reticulum_config(config_path)
             else:
                 changed = False
                 for section in ("reticulum", "interfaces"):
@@ -2863,7 +2855,7 @@ class ReticulumMeshChat:
         cp = configparser.ConfigParser()
         try:
             cp.read(config_path)
-        except configparser.Error:
+        except (configparser.Error, UnicodeError):
             return None
         if not cp.has_section("reticulum"):
             return None

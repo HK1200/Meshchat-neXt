@@ -45,7 +45,22 @@ on another computer. Keep backups outside the application installation folder.
    credentials, private identity files and full profile backups out of public
    issues.
 
+## If your interfaces disappear after a configuration error
+
+In builds with offline recovery, neXt saves a damaged Reticulum file as
+`config.corrupt.*` beside `config` and starts with no interfaces or shared
+instance. If it cannot save the original, recovery stops. Keep the saved
+file private. It may contain connection details and keys.
+
+Close neXt, back up both folders, and restore a known working `config`
+or correct a copy of the saved file. Check the enabled interfaces before
+restarting. Older builds may turn on default LAN discovery during repair.
+
 ## If Reticulum fails before you can sign in
+
+If you rely on `--auth` or `MESHCHAT_AUTH=true`, include it on every launch.
+Keep the server on loopback and confirm that a new private browser window
+requires sign-in after a restart before making it available on a network.
 
 When authentication is enabled, network recovery requires an authorized
 session. Keep any signed-in window open. If a new sign-in returns HTTP 503
