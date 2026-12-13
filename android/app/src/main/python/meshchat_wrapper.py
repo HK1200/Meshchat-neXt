@@ -23,6 +23,13 @@ def _ensure_android_reticulum_config(reticulum_config_dir):
 
     config_path = os.path.join(reticulum_config_dir, "config")
     if os.path.exists(config_path):
+        from meshchatnext.src.backend.reticulum_config_guard import (
+            repair_unparseable_reticulum_config,
+        )
+
+        # Preserve a damaged file before Android rewrites flags or decodes it.
+        if repair_unparseable_reticulum_config(config_path):
+            return
         with open(config_path, encoding="utf-8") as existing_file:
             content = existing_file.read()
         changed = False

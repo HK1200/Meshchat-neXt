@@ -422,3 +422,47 @@ def test_cold_service_start_accepts_activity_without_duplicate_backend(monkeypat
         worker.join(timeout=10)
     assert not worker.is_alive()
     assert meshchat_wrapper._server_loop_active is False
+
+
+def test_android_recovery_saves_bytes_before_adjusting_startup_flags(tmp_path):
+    import meshchat_wrapper
+    from RNS.vendor.configobj import ConfigObj
+
+    path = tmp_path / "config"
+    damaged = b"[reticulum]\nshare_instance = Yes\n[interfaces]\n[[unfinished\n"
+    path.write_bytes(damaged)
+    meshchat_wrapper._ensure_android_reticulum_config(str(tmp_path))
+    backups = list(tmp_path.glob("config.corrupt.*"))
+    assert len(backups) == 1 and backups[0].read_bytes() == damaged
+    cfg = ConfigObj(str(path))
+    assert not cfg["reticulum"].as_bool("share_instance")
+    assert not cfg["reticulum"].as_bool("panic_on_interface_error")
+    assert not cfg["interfaces"]
+
+
+def test_android_recovers_undecodable_file_before_reading_as_utf8(tmp_path):
+    import meshchat_wrapper
+
+    path = tmp_path / "config"
+    damaged = b"\xff\xfe\xff"
+    path.write_bytes(damaged)
+    meshchat_wrapper._ensure_android_reticulum_config(str(tmp_path))
+    assert next(tmp_path.glob("config.corrupt.*")).read_bytes() == damaged
+    repaired = path.read_bytes()
+    meshchat_wrapper._ensure_android_reticulum_config(str(tmp_path))
+    assert path.read_bytes() == repaired
+    assert len(list(tmp_path.glob("config.corrupt.*"))) == 1
+
+
+def test_android_valid_interface_survives_normal_startup(tmp_path):
+    import meshchat_wrapper
+
+    path = tmp_path / "config"
+    saved = "[interfaces]\n[[Private]]\n  type = TCPClientInterface\n  enabled = No\n"
+    path.write_text("[reticulum]\n  share_instance = Yes\n" + saved, encoding="utf-8")
+    meshchat_wrapper._ensure_android_reticulum_config(str(tmp_path))
+    content = path.read_text(encoding="utf-8")
+    assert content.endswith(saved)
+    assert "share_instance = No" in content
+    assert "panic_on_interface_error = No" in content
+    assert not list(tmp_path.glob("config.corrupt.*"))
