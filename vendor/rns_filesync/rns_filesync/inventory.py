@@ -101,10 +101,10 @@ class Inventory:
         db_path = os.path.join(self.sync_directory, HASH_DB_NAME)
         tmp_path = db_path + ".tmp"
         with self._lock:
-            payload = dict(self._files)
-        with open(tmp_path, "w", encoding="utf-8") as handle:
-            json.dump(payload, handle, indent=2, sort_keys=True)
-        os.replace(tmp_path, db_path)
+            # Multiple link callbacks can save the same inventory concurrently.
+            with open(tmp_path, "w", encoding="utf-8") as handle:
+                json.dump(self._files, handle, indent=2, sort_keys=True)
+            os.replace(tmp_path, db_path)
 
     def get(self, relpath: str) -> dict[str, Any] | None:
         with self._lock:

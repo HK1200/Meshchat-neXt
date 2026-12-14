@@ -16,6 +16,7 @@
                 @pointerdown="onCompactPointerDown"
                 @pointerup="onCompactPointerUp"
                 @pointercancel="onCompactPointerCancel"
+                @contextmenu.prevent.stop="onCompactContextMenu"
                 @click="onCompactClick"
             >
                 <svg
@@ -237,6 +238,15 @@ export default {
                 return;
             }
             this.clearCompactLongPressTimer();
+        },
+        onCompactContextMenu() {
+            if (!this.compact || (!this.canSendMessage && !this.canOpenSendMenu)) {
+                return;
+            }
+            // Android may emit contextmenu on either side of the hold timer.
+            this.clearCompactLongPressTimer();
+            this.compactTapArmed = false;
+            this.showMenu();
         },
         onCompactPointerCancel() {
             if (!this.compact) {
