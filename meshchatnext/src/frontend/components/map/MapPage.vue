@@ -1270,7 +1270,7 @@ import { buildMeshchatMapUri, buildWebHashMapUrl } from "../../js/mapLinkUtils.j
 import { getAndroidPosition } from "../../js/androidLocation.js";
 import { readGeoJsonToFeatures, writeFeaturesToGeoJson } from "../../js/mapExchange/geoJsonCodec.js";
 import { readKmlToFeatures, writeFeaturesToKml } from "../../js/mapExchange/kmlCodec.js";
-import { readKmzToFeatures, writeFeaturesToKmzBlob } from "../../js/mapExchange/kmzCodec.js";
+import { assertKmzCompressedSize, readKmzToFeatures, writeFeaturesToKmzBlob } from "../../js/mapExchange/kmzCodec.js";
 import { readGpxToFeatures, writeFeaturesToGpx } from "../../js/mapExchange/gpxCodec.js";
 import {
     applyFeatureMetadataEdits,
@@ -5563,6 +5563,7 @@ export default {
                     const name = file.name.toLowerCase();
                     let features = [];
                     if (name.endsWith(".kmz")) {
+                        assertKmzCompressedSize(file.size);
                         const buf = await this.readFileArrayBuffer(file);
                         features = await readKmzToFeatures(buf, "EPSG:3857");
                     } else if (name.endsWith(".kml")) {

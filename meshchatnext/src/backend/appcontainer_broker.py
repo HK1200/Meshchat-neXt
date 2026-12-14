@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import ctypes
+import hashlib
+import hmac
 import ipaddress
 import logging
 import os
@@ -87,6 +89,23 @@ def child_pipe_address(leaf):
         sandbox._local_free(sid)
 
 
+def _desktop_pin_record(env, cert, *, https):
+    """The broker terminates TLS. Its pipe child never receives the signing key."""
+    secret = env.pop("MESHCHAT_DESKTOP_PIN_KEY", None)
+    if secret is None:
+        return None
+    if not https or len(secret) != 64:
+        raise ValueError("Desktop broker requires TLS and a valid launch key")
+    key = bytes.fromhex(secret)
+    if len(key) != 32:
+        raise ValueError("Invalid desktop launch key")
+    end = "-----END CERTIFICATE-----"
+    leaf = Path(cert).read_text(encoding="ascii").split(end, 1)[0] + end
+    pin = hashlib.sha256(ssl.PEM_cert_to_DER_cert(leaf)).hexdigest()
+    proof = hmac.digest(key, pin.encode("ascii"), "sha256").hex()
+    return f"MESHCHAT_TLS_PIN {pin} {proof}"
+
+
 async def _supervise(exe, argv, *, storage_dir, reticulum_config_dir, log_dir):
     host, port, https, cert, key, custom = broker_settings(argv, storage_dir)
     tls = None
@@ -101,6 +120,7 @@ async def _supervise(exe, argv, *, storage_dir, reticulum_config_dir, log_dir):
     leaf = "MeshchatNext-" + secrets.token_hex(16)
     address = child_pipe_address(leaf)
     env = os.environ.copy()
+    record = _desktop_pin_record(env, cert, https=https)
     private_temp = Path(storage_dir) / ".appcontainer-temp"
     private_temp.mkdir(parents=True, exist_ok=True)
     for name in ("TEMP", "TMP", "TMPDIR"):
@@ -178,6 +198,10 @@ async def _supervise(exe, argv, *, storage_dir, reticulum_config_dir, log_dir):
     thread = threading.Thread(target=worker, name="AppContainer supervisor")
     try:
         thread.start()
+        # Publish on the supervised stdout only after the listener is bound.
+        # A contained child's stdout goes to a diagnostic log instead.
+        if record is not None:
+            print(record, flush=True)
         shutdown_sent = False
         shutdown_deadline = None
         while thread.is_alive():

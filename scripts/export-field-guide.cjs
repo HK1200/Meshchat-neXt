@@ -30,4 +30,8 @@ lines.push(
     "## Review boundaries",
     `This guide describes Meshchat neXt ${version}. Compatibility is specific to the firmware, codec, server and package in use; it does not imply support for every ATAK deployment. A firmware assistant is not included. External projects and firmware change. Check the exact neXt release notes and hardware before flashing.`
 );
-fs.writeFileSync(path.join(folder, "README.md"), lines.join("\n\n") + "\n");
+const readme = path.join(folder, "README.md");
+const output = lines.join("\n\n") + "\n";
+if (!fs.existsSync(readme) || fs.readFileSync(readme, "utf8") !== output) {
+    fs.writeFileSync(readme, output);
+}

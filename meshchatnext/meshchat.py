@@ -10,6 +10,7 @@ import copy
 import fnmatch
 import gc
 import hashlib
+import hmac
 import importlib
 import importlib.metadata
 import json
@@ -55,6 +56,7 @@ from meshchatnext.src.backend.active_sessions import (
 )
 from meshchatnext.src.backend.app_security_settings import (
     get_trusted_proxy_cidrs,
+    get_web_ui_ip_allowlist,
 )
 from meshchatnext.src.backend.appcontainer_sandbox import (
     appcontainer_auto_enabled,
@@ -108,6 +110,7 @@ from meshchatnext.src.backend.demo_mode import (
 from meshchatnext.src.backend.identity_context import IdentityContext
 from meshchatnext.src.backend.identity_manager import IdentityManager
 from meshchatnext.src.backend.interface_editor import InterfaceEditor
+from meshchatnext.src.backend.ip_allowlist import client_ip_allowed
 from meshchatnext.src.backend.landlock_sandbox import (
     apply_landlock_sandbox,
     extra_read_roots_from_app,
@@ -576,7 +579,18 @@ def _apply_generic_config_fields(cm, data) -> None:
             field.set(None if value is None else str(value))
 
 
+def _hash_auth_bootstrap_password(password: str | None) -> str | None:
+    """Validate and hash a secret-backed initial web password."""
+    if password is None:
+        return None
+    if len(password) < 8:
+        msg = "MESHCHAT_AUTH_PASSWORD must be at least 8 characters long"
+        raise ValueError(msg)
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+
 class ReticulumMeshChat:
+    auth_enabled_initial: bool = False
     DEFAULT_AUTOCONNECT_DISCOVERED_INTERFACES = 3
 
     def __init__(
@@ -599,10 +613,16 @@ class ReticulumMeshChat:
         defer_network_setup: bool = False,
         headless: bool = False,
         demo_mode: bool = False,
+        android_api_token: str | None = None,
+        auth_password: str | None = None,
     ):
         self.running = True
         self.plugins_enabled = plugins_enabled
         self.demo_mode = bool(demo_mode)
+        self.android_api_token = android_api_token
+        self._auth_bootstrap_password_hash = _hash_auth_bootstrap_password(
+            auth_password,
+        )
         self.auth_page_hint = auth_page_hint_from_env()
         self._memory_diag_enabled = memory_diag_enabled
         self._mem_diag = None
@@ -637,24 +657,40 @@ class ReticulumMeshChat:
         # MESHCHAT_LOG_DB=0 keeps log lines in the in-memory ring only,
         # so verbose logging cannot wear an SD card.
         memory_log_handler.db_writes_enabled = env_bool("MESHCHAT_LOG_DB", True)
-        self.auth_enabled_initial = auth_enabled
+        self.auth_enabled_initial = (
+            auth_enabled or self._auth_bootstrap_password_hash is not None
+        )
         self.public_dir_override = public_dir
         self.gitea_base_url_override = gitea_base_url
         self._rns_loglevel_cli = rns_loglevel
         self.websocket_clients: list[web.WebSocketResponse] = []
+        # Audio sockets need their own complete registry. The bridge's client
+        # set contains only sockets attached to an active call, so it cannot
+        # revoke an idle socket that could attach after an identity switch.
+        self.web_audio_clients: list[web.WebSocketResponse] = []
         # Cap UI /ws clients so a reconnect storm cannot exhaust process FDs.
         self.max_websocket_clients = 64
         # Cap after Nomad chunking: whole-file frames only for small payloads.
         self.websocket_max_msg_size = 16 * 1024 * 1024
+        # Pending upgrades count toward the cap before WebSocket.prepare yields.
+        self._websocket_clients_lock = threading.Lock()
+        self._pending_websocket_clients = 0
 
         self.active_sessions = ActiveSessionTracker()
         self._websocket_broadcast_lock = asyncio.Lock()
         from meshchatnext.src.backend.websocket_runtime import (
+            WS_INBOUND_BYTE_BURST,
+            WS_INBOUND_BYTE_RATE,
             BroadcastSeqState,
             CoalesceBuffer,
+            TokenBucket,
             WsRuntimeCounters,
         )
 
+        self._websocket_inbound_byte_bucket = TokenBucket(
+            rate=WS_INBOUND_BYTE_RATE,
+            burst=max(WS_INBOUND_BYTE_BURST, self.websocket_max_msg_size),
+        )
         self.ws_counters = WsRuntimeCounters()
         self.ws_seq_state = BroadcastSeqState()
         self._ws_coalesce = CoalesceBuffer(self._websocket_broadcast_coalesced)
@@ -664,6 +700,11 @@ class ReticulumMeshChat:
 
         self.webtransport_state = WebTransportSidecarState()
         self._identity_hotswap_lock = asyncio.Lock()
+        # Serializes the one-time administrator bootstrap credential with the
+        # password write so two setup requests cannot both claim the instance.
+        self._auth_setup_lock = asyncio.Lock()
+        self._auth_setup_token: str | None = None
+        self._auth_setup_token_identity: str | None = None
         # Serializes reload_reticulum: concurrent admin requests would
         # otherwise interleave teardown and rebuild of the RNS stack.
         self._reticulum_reload_lock = asyncio.Lock()
@@ -1137,7 +1178,12 @@ class ReticulumMeshChat:
         if auth_bypass_from_env():
             return False
         if self.config:
-            return self.config.auth_enabled.get() or self._oidc_ready()
+            # Startup auth is a process-wide lower bound across identity configs.
+            return (
+                self.auth_enabled_initial
+                or self.config.auth_enabled.get()
+                or self._oidc_ready()
+            )
         return self.auth_enabled_initial or self._oidc_ready()
 
     def _oidc_settings(self):
@@ -1845,21 +1891,131 @@ class ReticulumMeshChat:
         except Exception:
             return 0
 
-    def _bump_auth_session_epoch(self) -> None:
-        """Invalidate every outstanding authenticated session cookie."""
+    def _bump_auth_session_epoch(self) -> bool:
+        """Invalidate every authenticated cookie, reporting persistence failure."""
         try:
-            self.config.auth_session_epoch.set(self._current_auth_session_epoch() + 1)
+            current_epoch = int(self.config.auth_session_epoch.get() or 0)
+            next_epoch = current_epoch + 1
+            self.config.auth_session_epoch.set(next_epoch)
+            return int(self.config.auth_session_epoch.get() or 0) == next_epoch
         except Exception:
-            pass
+            return False
 
     def _auth_session_epoch_valid(self, session) -> bool:
         return session.get("session_epoch") == self._current_auth_session_epoch()
+
+    def _clear_auth_setup_token(self) -> None:
+        self._auth_setup_token = None
+        self._auth_setup_token_identity = None
+
+    def _ensure_auth_setup_token(self) -> str | None:
+        """Return the current identity's console-only, single-use setup token."""
+        if (
+            self.config is None
+            or self.config.auth_password_hash.get() is not None
+            or self._oidc_ready()
+        ):
+            self._clear_auth_setup_token()
+            return None
+
+        identity_hash = self.identity.hash.hex() if self.identity is not None else None
+        if (
+            self._auth_setup_token is not None
+            and self._auth_setup_token_identity == identity_hash
+        ):
+            return self._auth_setup_token
+
+        self._auth_setup_token = secrets.token_urlsafe(32)
+        self._auth_setup_token_identity = identity_hash
+        print(
+            "Remote authentication setup requires this single-use token: "
+            f"{self._auth_setup_token}",
+            file=sys.stderr,
+            flush=True,
+        )
+        return self._auth_setup_token
+
+    def _auth_setup_token_matches(self, supplied: object) -> bool:
+        expected = self._auth_setup_token
+        return (
+            isinstance(supplied, str)
+            and expected is not None
+            and secrets.compare_digest(supplied, expected)
+        )
+
+    def _prepare_auth_setup_token_for_listener(self) -> None:
+        if self.auth_enabled and not is_loopback_bind_host(self.listen_host):
+            self._ensure_auth_setup_token()
+
+    async def _revoke_authenticated_websocket_clients(self) -> None:
+        """Remove all sockets authenticated under the previous global epoch."""
+        control_clients = list(self.websocket_clients)
+        web_audio_bridge = getattr(self, "web_audio_bridge", None)
+        audio_clients = list(getattr(web_audio_bridge, "clients", ()) or ())
+
+        # Mark every client before the first await so concurrent send paths fail
+        # closed as soon as the epoch changes.
+        for client in (*control_clients, *audio_clients):
+            try:
+                client._meshchatnext_auth_revoked = True
+            except Exception:
+                pass
+
+        # Audio clients are not in websocket_clients. Detach them synchronously
+        # so no call audio is fanned out while their sockets are closing.
+        if web_audio_bridge is not None:
+            for client in audio_clients:
+                try:
+                    web_audio_bridge.detach_client(client)
+                except Exception:
+                    pass
+
+        # Serialize removal with broadcast snapshots. A broadcast already in
+        # progress completes before logout returns; later broadcasts cannot see
+        # any socket authenticated under the revoked epoch.
+        async with self._websocket_broadcast_lock:
+            for client in control_clients:
+                try:
+                    self.websocket_clients.remove(client)
+                except ValueError:
+                    pass
+
+        for client in control_clients:
+            with contextlib.suppress(Exception):
+                self._detach_active_session(client)
+            with contextlib.suppress(Exception):
+                self._cancel_rns_link_tasks_for_client(client)
+            with contextlib.suppress(Exception):
+                self._clear_active_downloads_for_client(client)
+            with contextlib.suppress(Exception):
+                self._clear_page_file_grants_for_client(client)
+
+        clients_to_close = []
+        seen_client_ids = set()
+        for client in (*control_clients, *audio_clients):
+            if id(client) in seen_client_ids:
+                continue
+            seen_client_ids.add(id(client))
+            clients_to_close.append(client)
+
+        async def _close(client):
+            try:
+                await client.close(
+                    code=WSCloseCode.POLICY_VIOLATION,
+                    message=b"Authentication revoked",
+                )
+            except Exception:
+                pass
+
+        await asyncio.gather(*(_close(client) for client in clients_to_close))
 
     def reset_password(self):
         """Clear the stored password hash so a new password can be set via the web UI."""
         if self.config.auth_password_hash.get() is not None:
             self.config.auth_password_hash.set(None)
             self._bump_auth_session_epoch()
+            self._clear_auth_setup_token()
+            self._prepare_auth_setup_token_for_listener()
             return True
         return False
 
@@ -1877,8 +2033,8 @@ class ReticulumMeshChat:
     def _ensure_reticulum_config(self, materialize: bool = True):
         """Normalize reticulum_config_dir and optionally ensure a config file exists.
 
-        When materialize is true (default), write RNS stock defaults if the file
-        is missing or lacks required sections so first Reticulum startup is reliable.
+        Use stock defaults only for a new file. Preserve readable settings
+        and recover damaged files without enabling a new interface.
 
         API handlers that must distinguish a missing file (e.g. raw config GET) pass
         materialize=False to only normalize the directory path.
@@ -1896,20 +2052,12 @@ class ReticulumMeshChat:
                 os.makedirs(config_dir, exist_ok=True)
             self._write_rns_reticulum_default_config_file(config_path)
         else:
-            # Try to load the existing file. If it is readable, preserve the
-            # user content and only add missing top-level sections. If it is
-            # not readable, fall through to the backup-and-default repair path.
             from RNS.vendor.configobj import ConfigObj
 
             try:
-                cfg = ConfigObj(config_path)
-            except Exception:
-                repair_unparseable_reticulum_config(
-                    config_path,
-                    write_default=self._write_rns_reticulum_default_config_file,
-                )
-                if not reticulum_config_has_required_sections(config_path):
-                    self._write_rns_reticulum_default_config_file(config_path)
+                cfg = ConfigObj(config_path, file_error=True)
+            except (ValueError, SyntaxError):
+                repair_unparseable_reticulum_config(config_path)
             else:
                 changed = False
                 for section in ("reticulum", "interfaces"):
@@ -2203,6 +2351,7 @@ class ReticulumMeshChat:
                 self.current_context = self.contexts[identity_hash]
                 if not self.current_context.running:
                     self.current_context.setup()
+                self._apply_auth_bootstrap_runtime()
                 # Rebind app-level log sinks: keep-alive switches skip the
                 # new-context path below, which would leave these pointed at
                 # the previously selected identity's database.
@@ -2218,6 +2367,7 @@ class ReticulumMeshChat:
                 if self._network_ready:
                     self._finish_deferred_startup_services()
                 self._apply_demo_mode_runtime()
+                self._prepare_auth_setup_token_for_listener()
                 return
 
         # Initialize Reticulum if not already done
@@ -2239,6 +2389,7 @@ class ReticulumMeshChat:
         self.contexts[identity_hash] = context
         self.current_context = context
         context.setup()
+        self._apply_auth_bootstrap_runtime()
         self.web_audio_bridge.configure(
             context.telephone_manager,
             context.config,
@@ -2269,6 +2420,18 @@ class ReticulumMeshChat:
             self._finish_deferred_startup_services()
 
         self._apply_demo_mode_runtime()
+        self._prepare_auth_setup_token_for_listener()
+
+    def _apply_auth_bootstrap_runtime(self) -> None:
+        """Seed an initial credential without reopening public first-user setup."""
+        password_hash = self._auth_bootstrap_password_hash
+        ctx = self.current_context
+        if password_hash is None or not ctx or not ctx.config:
+            return
+        ctx.config.auth_enabled.set(True)
+        if ctx.config.auth_password_hash.get() is None:
+            ctx.config.auth_password_hash.set(password_hash)
+            self._bump_auth_session_epoch()
 
     def _apply_demo_mode_runtime(self) -> None:
         if not self.demo_mode:
@@ -2692,7 +2855,7 @@ class ReticulumMeshChat:
         cp = configparser.ConfigParser()
         try:
             cp.read(config_path)
-        except configparser.Error:
+        except (configparser.Error, UnicodeError):
             return None
         if not cp.has_section("reticulum"):
             return None
@@ -3288,6 +3451,40 @@ class ReticulumMeshChat:
                 keep_alive=keep_alive,
             )
 
+    async def _revoke_identity_bound_websockets(self) -> None:
+        """Revoke sockets authenticated for the identity being replaced."""
+        if not self.auth_enabled:
+            return
+
+        control_clients = list(self.websocket_clients)
+        audio_clients = list(self.web_audio_clients)
+        # Remove every delivery path before closing transports. A close can
+        # fail or finish asynchronously, but a stale socket must not remain a
+        # broadcast target or attached to the replacement identity's bridge.
+        self.websocket_clients.clear()
+        self.web_audio_clients.clear()
+        for client in control_clients + audio_clients:
+            with contextlib.suppress(AttributeError, TypeError):
+                client._meshchatnext_auth_revoked = True
+
+        for client in control_clients:
+            self._detach_active_session(client)
+            self._cancel_rns_link_tasks_for_client(client)
+            self._clear_active_downloads_for_client(client)
+            self._clear_page_file_grants_for_client(client)
+        for client in audio_clients:
+            with contextlib.suppress(Exception):
+                self.web_audio_bridge.detach_client(client)
+
+        async def _close(client):
+            with contextlib.suppress(Exception):
+                await client.close(code=WSCloseCode.GOING_AWAY)
+
+        await asyncio.gather(
+            *[_close(client) for client in control_clients + audio_clients],
+            return_exceptions=True,
+        )
+
     async def _hotswap_identity_locked(self, identity_hash, keep_alive=False):
         old_identity = self.identity
 
@@ -3324,6 +3521,11 @@ class ReticulumMeshChat:
                     mode=0o600,
                 )
                 backup_created = True
+
+            # Authenticated sessions are scoped to the current identity. Do
+            # this before teardown or setup can expose replacement-identity
+            # events or reconfigure the audio bridge.
+            await self._revoke_identity_bound_websockets()
 
             # 2. teardown old identity if not keeping alive
             if not keep_alive:
@@ -6091,6 +6293,10 @@ class ReticulumMeshChat:
         self.listen_host = host
         self.listen_port = port
         self.use_https = use_https
+        desktop_key = os.environ.pop("MESHCHAT_DESKTOP_PIN_KEY", None)
+        if not enable_https and (desktop_key or self.android_api_token):
+            raise RuntimeError("Native shells require HTTPS")
+        self._prepare_auth_setup_token_for_listener()
         if enable_https:
             custom_ssl = bool(self.ssl_cert_path and self.ssl_key_path)
             if custom_ssl:
@@ -6117,7 +6323,28 @@ class ReticulumMeshChat:
                     ssl_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
                     ssl_context.load_cert_chain(cert_path, key_path)
                     print(f"HTTPS enabled with certificate at {cert_path}", flush=True)
+                if desktop_key or self.android_api_token:
+                    pem = Path(cert_path).read_text(encoding="ascii")
+                    leaf = (
+                        pem.split("-----END CERTIFICATE-----", 1)[0]
+                        + "-----END CERTIFICATE-----"
+                    )
+                    self.shell_tls_pin = hashlib.sha256(
+                        ssl.PEM_cert_to_DER_cert(leaf)
+                    ).hexdigest()
+                    if desktop_key:
+                        # Bind the pin to this launch, even if other logs share stdout.
+                        proof = hmac.digest(
+                            bytes.fromhex(desktop_key),
+                            self.shell_tls_pin.encode("ascii"),
+                            "sha256",
+                        ).hex()
+                        print(
+                            f"MESHCHAT_TLS_PIN {self.shell_tls_pin} {proof}", flush=True
+                        )
             except Exception as e:
+                if self.android_api_token or desktop_key:
+                    raise RuntimeError("Cannot establish native shell TLS") from e
                 if custom_ssl:
                     print(f"Failed to load custom SSL certificate: {e}")
                 else:
@@ -6624,8 +6851,18 @@ class ReticulumMeshChat:
         if not isinstance(data, _TrackedConfigData):
             data = _TrackedConfigData(data or {})
 
+        auth_enabled_before = self.auth_enabled
+        auth_epoch_before = self._current_auth_session_epoch()
+
         # Validate before any .set() call: config fields persist to SQLite
         # immediately, so a late ValueError would leave a partial update.
+        if (
+            "auth_enabled" in data
+            and self.auth_enabled_initial
+            and not self._parse_bool(data["auth_enabled"])
+        ):
+            raise ValueError("Authentication is required by startup configuration")
+
         if "oidc_issuer_url" in data:
             from meshchatnext.src.backend.oidc import (
                 OidcConfigError,
@@ -6640,6 +6877,15 @@ class ReticulumMeshChat:
                     raise ValueError(f"Invalid oidc_issuer_url: {exc}") from exc
             else:
                 validated_issuer_url = None
+
+        if "map_tile_server_url" in data:
+            from meshchatnext.src.backend.map_tile_security import (
+                validate_tile_server_template,
+            )
+
+            validated_map_tile_server_url = validate_tile_server_template(
+                data["map_tile_server_url"]
+            ).value
 
         # update display name in config
         if "display_name" in data:
@@ -7107,6 +7353,11 @@ class ReticulumMeshChat:
                 # survive the toggle.
                 self._bump_auth_session_epoch()
 
+            if value:
+                self._prepare_auth_setup_token_for_listener()
+            else:
+                self._clear_auth_setup_token()
+
             # if disabling auth, also remove the password hash from config
             if not value:
                 self.config.oidc_enabled.set(False)
@@ -7157,6 +7408,20 @@ class ReticulumMeshChat:
                 self.config.oidc_scopes.set(scopes[:200])
             elif not scopes:
                 self.config.oidc_scopes.set("openid profile email")
+
+        auth_policy_changed = self.auth_enabled != auth_enabled_before
+        if (
+            auth_policy_changed
+            and self._current_auth_session_epoch() == auth_epoch_before
+        ):
+            # OIDC settings can enable authentication without touching the
+            # local auth_enabled flag, so revoke sessions for that transition too.
+            self._bump_auth_session_epoch()
+        if (
+            auth_policy_changed
+            or self._current_auth_session_epoch() != auth_epoch_before
+        ):
+            await self._revoke_unauthorized_websocket_clients()
 
         if "privacy_mode_enabled" in data:
             self.config.privacy_mode_enabled.set(
@@ -7217,7 +7482,7 @@ class ReticulumMeshChat:
             )
 
         if "map_tile_server_url" in data:
-            self.config.map_tile_server_url.set(data["map_tile_server_url"])
+            self.config.map_tile_server_url.set(validated_map_tile_server_url)
 
         if "map_nominatim_api_url" in data:
             self.config.map_nominatim_api_url.set(data["map_nominatim_api_url"])
@@ -7813,9 +8078,44 @@ class ReticulumMeshChat:
     def flush_all_archived_pages(self):
         return self.nomadnet_manager.flush_all_archived_pages()
 
-    async def _websocket_session_authorized(self, client) -> bool:
-        if not self.auth_enabled:
+    def _websocket_client_ip_allowed(self, client) -> bool:
+        """Re-evaluate a live socket against the current effective IP policy."""
+        try:
+            allowlist = get_web_ui_ip_allowlist(self.storage_dir)
+        except Exception:
+            return False
+        if not allowlist:
             return True
+        request = getattr(client, "_meshchatnext_request", None)
+        if request is None:
+            request = getattr(client, "request", None)
+        if request is None:
+            return False
+        try:
+            ip = _request_client_ip(
+                request,
+                get_trusted_proxy_cidrs(self.storage_dir),
+            )
+            return client_ip_allowed(ip, allowlist)
+        except Exception:
+            return False
+
+    async def _bind_websocket_session(self, client) -> bool:
+        """Bind a newly accepted socket to its immutable auth context."""
+        if not self._websocket_client_ip_allowed(client):
+            return False
+        identity_hash = self.identity.hash.hex() if self.identity else None
+        auth_required = bool(self.auth_enabled)
+
+        if not auth_required:
+            try:
+                client._meshchatnext_auth_bound = False
+                client._meshchatnext_identity_hash = identity_hash
+                client._meshchatnext_session_epoch = None
+            except (AttributeError, TypeError):
+                pass
+            return True
+
         request = getattr(client, "_meshchatnext_request", None)
         if request is None:
             request = getattr(client, "request", None)
@@ -7825,13 +8125,110 @@ class ReticulumMeshChat:
             session = await get_session(request)
         except Exception:
             return False
+
+        authorized = bool(
+            session.get("authenticated", False)
+            and identity_hash
+            and session.get("identity_hash") == identity_hash
+            and self._auth_session_epoch_valid(session),
+        )
+        if not authorized:
+            return False
+        try:
+            client._meshchatnext_auth_bound = True
+            client._meshchatnext_identity_hash = session.get("identity_hash")
+            client._meshchatnext_session_epoch = session.get("session_epoch")
+        except (AttributeError, TypeError):
+            return False
+        return True
+
+    async def _websocket_session_authorized(self, client) -> bool:
+        if getattr(client, "_meshchatnext_auth_revoked", False) is True:
+            return False
+        # Startup-only broadcasts can occur before an identity context exists.
+        # There is no identity-scoped data to authorize in that state.
+        if getattr(self, "current_context", None) is None:
+            return True
+        if not self._websocket_client_ip_allowed(client):
+            return False
         identity_hash = self.identity.hash.hex() if self.identity else None
+        if not self.auth_enabled:
+            return (
+                getattr(client, "__dict__", {}).get(
+                    "_meshchatnext_identity_hash", identity_hash
+                )
+                == identity_hash
+            )
+        try:
+            auth_bound = object.__getattribute__(
+                client,
+                "_meshchatnext_auth_bound",
+            )
+        except AttributeError:
+            auth_bound = None
+        if auth_bound is not None:
+            try:
+                bound_identity = object.__getattribute__(
+                    client,
+                    "_meshchatnext_identity_hash",
+                )
+                bound_epoch = object.__getattribute__(
+                    client,
+                    "_meshchatnext_session_epoch",
+                )
+            except AttributeError:
+                return False
+            return bool(
+                auth_bound
+                and identity_hash
+                and bound_identity == identity_hash
+                and bound_epoch == self._current_auth_session_epoch()
+            )
+
+        # Compatibility for internal callers and tests that construct a
+        # client without going through the HTTP upgrade route.
+        request = getattr(client, "_meshchatnext_request", None)
+        if request is None:
+            request = getattr(client, "request", None)
+        if request is None:
+            return False
+        try:
+            session = await get_session(request)
+        except Exception:
+            return False
         return bool(
             session.get("authenticated", False)
             and identity_hash
             and session.get("identity_hash") == identity_hash
             and self._auth_session_epoch_valid(session),
         )
+
+    async def _revoke_unauthorized_websocket_clients(self) -> int:
+        """Close control and audio sockets invalidated by a live policy change."""
+        bridge = getattr(self, "web_audio_bridge", None)
+        audio_clients = list(getattr(bridge, "clients", ()) or ())
+        audio_client_ids = {id(client) for client in audio_clients}
+        candidates = list(self.websocket_clients) + audio_clients
+        seen: set[int] = set()
+        revoked = 0
+        for client in candidates:
+            client_id = id(client)
+            if client_id in seen:
+                continue
+            seen.add(client_id)
+            if await self._websocket_session_authorized(client):
+                continue
+            revoked += 1
+            if client_id in audio_client_ids and bridge is not None:
+                try:
+                    bridge.detach_client(client)
+                except Exception:
+                    pass
+            try:
+                await client.close(code=WSCloseCode.POLICY_VIOLATION)
+            except Exception:
+                pass
+        return revoked
 
     # handle data received from websocket client
     async def on_websocket_data_received(self, client, data):
@@ -8322,6 +8719,7 @@ class ReticulumMeshChat:
         # stamped order matches the order clients observe. Fan-out sends run
         # in parallel so one slow client does not stall every other socket.
         sessions_changed = False
+        clients_to_close = []
         async with self._websocket_broadcast_lock:
             if payload_obj is not None:
                 seq_state = getattr(self, "ws_seq_state", None)
@@ -8329,9 +8727,22 @@ class ReticulumMeshChat:
                     await seq_state.stamp(payload_obj)
                 data = json.dumps(payload_obj)
             clients = list(self.websocket_clients)
-            targets = [c for c in clients if client_allows_topic(c, topic)]
+            auth_results = await asyncio.gather(
+                *[self._websocket_session_authorized(c) for c in clients],
+                return_exceptions=True,
+            )
+            authorized = []
+            stale = []
+            for client, result in zip(clients, auth_results, strict=True):
+                if result is True:
+                    authorized.append(client)
+                else:
+                    stale.append(client)
+            targets = [c for c in authorized if client_allows_topic(c, topic)]
 
             async def _send_one(websocket_client):
+                if not await self._websocket_session_authorized(websocket_client):
+                    return websocket_client
                 try:
                     await send_str_on_client_loop(
                         websocket_client,
@@ -8356,11 +8767,11 @@ class ReticulumMeshChat:
                 *[_send_one(c) for c in targets],
                 return_exceptions=True,
             )
-            dead = []
+            dead = list(stale)
             for item in results:
                 if isinstance(item, BaseException):
                     continue
-                if item is not None:
+                if item is not None and item not in dead:
                     dead.append(item)
             for client in dead:
                 try:
@@ -8369,10 +8780,12 @@ class ReticulumMeshChat:
                     pass
                 if self._detach_active_session(client):
                     sessions_changed = True
-                try:
-                    await client.close(code=WSCloseCode.GOING_AWAY)
-                except Exception:
-                    pass
+                clients_to_close.append(client)
+        for client in clients_to_close:
+            try:
+                await client.close(code=WSCloseCode.GOING_AWAY)
+            except Exception:
+                pass
         if sessions_changed:
             await self.send_active_sessions_to_websocket_clients()
 
@@ -12784,6 +13197,10 @@ def main():
         help="Enable basic authentication for the web interface. Can also be set via MESHCHAT_AUTH environment variable.",
     )
     parser.add_argument(
+        "--android-api-token",
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
         "--demo",
         action="store_true",
         default=env.demo_mode,
@@ -12913,7 +13330,11 @@ def main():
         "--reset-password",
         action="store_true",
         default=env.reset_password,
-        help="Clear the stored password hash on startup so a new password can be set via the web UI. Can also be set via MESHCHAT_RESET_PASSWORD environment variable.",
+        help=(
+            "Clear the stored password hash on startup so a new password can be set "
+            "via the web UI. Remote setup requires the single-use console token. "
+            "Can also be set via MESHCHAT_RESET_PASSWORD environment variable."
+        ),
     )
 
     parser.add_argument(
@@ -13112,6 +13533,8 @@ def main():
         defer_network_setup=not needs_immediate_network,
         headless=bool(args.headless),
         demo_mode=demo_mode,
+        android_api_token=args.android_api_token,
+        auth_password=env.auth_password,
     )
 
     # store recovery on app for wiring with identity context
@@ -13159,7 +13582,10 @@ def main():
 
     if args.reset_password:
         if reticulum_meshchat.reset_password():
-            print("Password has been reset. Set a new password via the web UI.")
+            print(
+                "Password has been reset. Set a new password via the web UI; "
+                "remote setup requires the single-use token printed by the server."
+            )
         else:
             print("No password was set. Nothing to reset.")
 

@@ -8,8 +8,12 @@ import pytest
 
 from meshchatnext.src.backend.websocket_runtime import (
     NOTIFY_WORTHY_TYPES,
+    WS_AUDIO_MAX_CLIENTS,
+    WS_RATE_BURST,
+    WS_RATE_BYTES_PER_TOKEN,
     CoalesceBuffer,
     TokenBucket,
+    WebSocketConnectionSlots,
     apply_subscribe,
     client_allows_topic,
     default_subscriptions,
@@ -17,6 +21,7 @@ from meshchatnext.src.backend.websocket_runtime import (
     peek_json_type,
     topic_for_type,
     truncate_plugin_payload,
+    utf8_size_within_budget,
     validate_ws_envelope,
     websocket_origin_policy_allows,
 )
@@ -28,6 +33,12 @@ def test_token_bucket_allows_burst_then_rejects():
     assert bucket.consume(1.0) is True
     assert bucket.consume(1.0) is True
     assert bucket.consume(1.0) is False
+
+
+def test_utf8_size_budget_counts_wire_encoding_without_truncation():
+    assert utf8_size_within_budget("ping", 4) == 4
+    assert utf8_size_within_budget("éé", 4) == 4
+    assert utf8_size_within_budget("éé", 3) is None
 
 
 @pytest.mark.asyncio
@@ -122,6 +133,32 @@ def test_message_rate_cost_heavy_types():
     assert message_rate_cost("nomadnet.file.download") == 1.0
     assert message_rate_cost("nomadnet.page.download") == 5.0
     assert message_rate_cost("rns.link.request") == 5.0
+
+
+def test_message_rate_cost_accounts_for_frame_bytes():
+    oversized = int(WS_RATE_BYTES_PER_TOKEN * (WS_RATE_BURST + 1))
+    assert message_rate_cost("ping", byte_length=oversized) > WS_RATE_BURST
+    assert message_rate_cost("ping", byte_length=16) == 1.0
+
+
+def test_websocket_slots_share_global_cap_and_release():
+    slots = WebSocketConnectionSlots()
+    audio_client = object()
+    regular_client = object()
+
+    assert slots.reserve(audio_client, max_clients=1, audio=True) is True
+    assert slots.reserve(regular_client, max_clients=1) is False
+    slots.release(audio_client)
+    assert slots.reserve(regular_client, max_clients=1) is True
+
+
+def test_websocket_slots_cap_unattached_audio_clients():
+    slots = WebSocketConnectionSlots()
+    clients = [object() for _ in range(WS_AUDIO_MAX_CLIENTS + 1)]
+
+    for client in clients[:WS_AUDIO_MAX_CLIENTS]:
+        assert slots.reserve(client, max_clients=64, audio=True) is True
+    assert slots.reserve(clients[-1], max_clients=64, audio=True) is False
 
 
 def test_validate_ws_envelope_rejects_bad_shapes():

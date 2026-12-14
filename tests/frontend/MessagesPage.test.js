@@ -728,6 +728,32 @@ describe("MessagesPage.vue", () => {
         wrapper.unmount();
     });
 
+    it("keeps a hidden restored conversation unread until its pane becomes visible", async () => {
+        const destHash = "e".repeat(32);
+        const wrapper = mountMessagesPage();
+        await flushPromises();
+        const conversation = { destination_hash: destHash, display_name: "Peer", is_unread: true };
+        wrapper.vm.selectedPeer = conversation;
+        wrapper.vm.conversations = [conversation];
+        wrapper.vm.paneViewers = {};
+        const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+        try {
+            axiosMock.post.mockClear();
+            NotificationUtils.clearMessageNotifications.mockClear();
+            wrapper.vm.dismissUnreadForVisiblePanes({ force: true });
+            await flushPromises();
+            expect(axiosMock.post).not.toHaveBeenCalled();
+            expect(conversation.is_unread).toBe(true);
+            expect(NotificationUtils.clearMessageNotifications).not.toHaveBeenCalled();
+            visibility.mockReturnValue("visible");
+            wrapper.vm.dismissUnreadForVisiblePanes();
+            await flushPromises();
+            expect(NotificationUtils.clearMessageNotifications).toHaveBeenCalledWith(destHash);
+        } finally {
+            visibility.mockRestore();
+        }
+    });
+
     it("dismissUnreadForVisiblePanes marks open unread conversations after list refresh", async () => {
         const destHash = "e".repeat(32);
         const conversation = { destination_hash: destHash, display_name: "Peer", is_unread: true };

@@ -24,6 +24,8 @@ from meshchatnext.src.backend.rns_filesync_handler import RnsFilesyncHandler
 from tests.backend.test_http_auth_security import _make_aio_app
 
 EVIL_ORIGIN = "https://evil.example"
+REBOUND_AUTHORITY = "attacker.example:8000"
+REBOUND_ORIGIN = f"http://{REBOUND_AUTHORITY}"
 
 
 def _patch_ws_broadcasts(mock_app):
@@ -53,6 +55,23 @@ async def test_telephone_audio_ws_rejects_cross_site_origin(mock_app):
     async with TestClient(TestServer(aio_app)) as client:
         with pytest.raises(WSServerHandshakeError):
             await client.ws_connect("/ws/telephone/audio", origin=EVIL_ORIGIN)
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("require_loopback_tcp")
+@pytest.mark.parametrize("path", ["/ws", "/ws/telephone/audio"])
+async def test_ws_upgrades_reject_dns_rebound_host(mock_app, path):
+    """A matching attacker Host and Origin cannot define the trusted authority."""
+    _patch_ws_broadcasts(mock_app)
+    aio_app = _make_aio_app(mock_app, use_https=False)
+
+    async with TestClient(TestServer(aio_app)) as client:
+        with pytest.raises(WSServerHandshakeError):
+            await client.ws_connect(
+                path,
+                origin=REBOUND_ORIGIN,
+                headers={"Host": REBOUND_AUTHORITY},
+            )
 
 
 @pytest.mark.asyncio

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 
 import bcrypt
@@ -30,16 +31,66 @@ from meshchatnext.src.backend.http.errors import (
     http_forbidden,
     http_payload_too_large,
     http_unauthorized,
+    http_unavailable,
 )
 from meshchatnext.src.backend.http.uploads import (
     PayloadTooLargeError,
     read_json_limited,
 )
 from meshchatnext.src.backend.privacy_mode import privacy_mode_enabled
+from meshchatnext.src.backend.startup_recovery_auth import (
+    load_startup_auth_state,
+    startup_session_is_authorized,
+)
 from meshchatnext.src.path_utils import is_loopback_bind_host, request_client_ip
+
+_FORWARDING_HEADERS = frozenset({"forwarded", "via", "x-real-ip"})
+
+
+def _client_ip_is_loopback(value: str) -> bool:
+    try:
+        address = ipaddress.ip_address(value.strip().strip("[]").split("%", 1)[0])
+    except ValueError:
+        return False
+    if address.is_loopback:
+        return True
+    return bool(
+        address.version == 6 and address.ipv4_mapped and address.ipv4_mapped.is_loopback
+    )
+
+
+def _auth_setup_token_required(app, request) -> bool:
+    """Require proof of console access unless this is a direct loopback UI."""
+    client_ip = request_client_ip(
+        request,
+        get_trusted_proxy_cidrs(app.storage_dir),
+    )
+    has_forwarding_metadata = any(
+        name.lower() in _FORWARDING_HEADERS or name.lower().startswith("x-forwarded-")
+        for name in request.headers
+    )
+    return not (
+        is_loopback_bind_host(app.listen_host)
+        and _client_ip_is_loopback(client_ip)
+        and not has_forwarding_metadata
+    )
 
 
 def register_auth_routes(routes, app):
+    def setup_token_required(request) -> bool:
+        password_missing = (
+            app.config is None or app.config.auth_password_hash.get() is None
+        )
+        required = bool(
+            app.auth_enabled
+            and password_missing
+            and not app._oidc_ready()
+            and _auth_setup_token_required(app, request)
+        )
+        if required and app.config is not None:
+            app._ensure_auth_setup_token()
+        return required
+
     @routes.get(API_V1_PREFIX + "/server/security")
     async def server_security_get(request):
         settings = load_app_security_settings(app.storage_dir)
@@ -75,6 +126,7 @@ def register_auth_routes(routes, app):
                 updates["trusted_proxy_cidrs"] = data.get("trusted_proxy_cidrs")
             if updates:
                 settings = save_app_security_settings(app.storage_dir, updates)
+                await app._revoke_unauthorized_websocket_clients()
             else:
                 settings = load_app_security_settings(app.storage_dir)
         except ValueError as exc:
@@ -108,18 +160,25 @@ def register_auth_routes(routes, app):
     @routes.get(API_V1_PREFIX + "/auth/status")
     async def auth_status(request):
         if not app.current_context or not app.current_context.running:
+            auth_state = load_startup_auth_state(app)
+            authenticated = (
+                await startup_session_is_authorized(request, auth_state)
+                if auth_state.enabled
+                else False
+            )
             return web.json_response(
                 {
-                    "auth_enabled": app.auth_enabled,
-                    "password_set": False,
-                    "authenticated": False,
+                    "auth_enabled": auth_state.enabled,
+                    "password_set": auth_state.password_set,
+                    "authenticated": authenticated,
                     "network_ready": False,
                     "status": "starting",
                     "stage": app._startup_stage,
                     "demo_mode": app.demo_mode,
                     "auth_page_hint": app.auth_page_hint,
-                    "oidc_enabled": app._oidc_ready(),
-                    "oidc_display_name": app._oidc_settings().display_name,
+                    "setup_token_required": setup_token_required(request),
+                    "oidc_enabled": auth_state.oidc_enabled,
+                    "oidc_display_name": auth_state.oidc_display_name,
                 },
             )
         try:
@@ -128,8 +187,10 @@ def register_auth_routes(routes, app):
             session_identity = session.get("identity_hash")
 
             # Verify that authentication is for the CURRENT active identity
-            actually_authenticated = is_authenticated and (
-                session_identity == app.identity.hash.hex()
+            actually_authenticated = (
+                is_authenticated
+                and session_identity == app.identity.hash.hex()
+                and app._auth_session_epoch_valid(session)
             )
 
             oidc_settings = app._oidc_settings()
@@ -143,6 +204,7 @@ def register_auth_routes(routes, app):
                     "auth_page_hint": app.auth_page_hint,
                     "oidc_enabled": app._oidc_ready(),
                     "oidc_display_name": oidc_settings.display_name,
+                    "setup_token_required": setup_token_required(request),
                 },
             )
         except Exception:
@@ -163,6 +225,7 @@ def register_auth_routes(routes, app):
                     "auth_page_hint": app.auth_page_hint,
                     "oidc_enabled": app._oidc_ready(),
                     "oidc_display_name": app._oidc_settings().display_name,
+                    "setup_token_required": setup_token_required(request),
                     "error": "Status unavailable",
                 },
             )
@@ -230,6 +293,7 @@ def register_auth_routes(routes, app):
         if not isinstance(data, dict):
             return http_bad_request("Invalid request body")
         password = data.get("password")
+        setup_token = data.get("setup_token")
 
         if not password or len(password) < 8:
             if dao:
@@ -244,14 +308,37 @@ def register_auth_routes(routes, app):
                 )
             return http_bad_request("Password must be at least 8 characters long")
 
-        password_hash = bcrypt.hashpw(
-            password.encode("utf-8"),
-            bcrypt.gensalt(),
-        ).decode("utf-8")
+        async with app._auth_setup_lock:
+            # Recheck mutable setup state while holding the same lock as the
+            # token claim and password write.
+            if app.config.auth_password_hash.get() is not None:
+                return http_forbidden("Initial setup already completed")
 
-        app.config.auth_password_hash.set(password_hash)
-        # Revoke every pre-existing session before minting the new one.
-        app._bump_auth_session_epoch()
+            if setup_token_required(request) and not app._auth_setup_token_matches(
+                setup_token,
+            ):
+                if dao:
+                    dao.insert(
+                        id_hash,
+                        ip,
+                        ua,
+                        SETUP_PATH,
+                        request.method,
+                        "invalid_setup_token",
+                        "",
+                    )
+                return http_forbidden("Invalid or missing setup token")
+
+            password_hash = bcrypt.hashpw(
+                password.encode("utf-8"),
+                bcrypt.gensalt(),
+            ).decode("utf-8")
+
+            app.config.auth_password_hash.set(password_hash)
+            # Revoke every pre-existing session before minting the new one,
+            # then consume the bootstrap authority before releasing the lock.
+            app._bump_auth_session_epoch()
+            app._clear_auth_setup_token()
 
         session = await get_session(request)
         session.invalidate()
@@ -378,7 +465,29 @@ def register_auth_routes(routes, app):
     @routes.post(API_V1_PREFIX + "/auth/logout")
     async def auth_logout(request):
         session = await get_session(request)
+        identity = getattr(app, "identity", None)
+        identity_hash = (
+            identity.hash.hex()
+            if identity is not None and getattr(identity, "hash", None) is not None
+            else None
+        )
+        authenticated = bool(
+            app.auth_enabled
+            and session.get("authenticated", False)
+            and identity_hash
+            and session.get("identity_hash") == identity_hash
+            and app._auth_session_epoch_valid(session)
+        )
+
+        if authenticated:
+            # Cookie sessions have no server-side identifier, so logout uses the
+            # documented all-session fallback: rotate the global epoch, then
+            # revoke every control and audio socket minted under the old epoch.
+            if not app._bump_auth_session_epoch():
+                return http_unavailable("Unable to revoke authenticated sessions")
         session.invalidate()
+        if authenticated:
+            await app._revoke_authenticated_websocket_clients()
         return web.json_response({"message": "Logged out successfully"})
 
     # fetch com ports

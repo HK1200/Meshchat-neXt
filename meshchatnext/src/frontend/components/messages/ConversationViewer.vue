@@ -1794,6 +1794,7 @@ import ToastUtils from "../../js/ToastUtils";
 import { showDeliveryHelptips } from "../../js/HelptipUtils.js";
 import { shouldShowDeliveryHelptips } from "../../js/helptipPolicy.js";
 import NotificationUtils from "../../js/NotificationUtils";
+import { canReadConversation } from "../../js/conversationVisibility";
 import PaperMessageModal from "./modals/PaperMessageModal.vue";
 import ShareContactModal from "./modals/ShareContactModal.vue";
 import ConversationImageModal from "./modals/ConversationImageModal.vue";
@@ -7737,7 +7738,7 @@ export default {
             });
         },
         async markConversationAsRead(conversation, { force = false } = {}) {
-            if (!conversation?.destination_hash) {
+            if (!conversation?.destination_hash || !canReadConversation()) {
                 return;
             }
 
@@ -7752,7 +7753,7 @@ export default {
             try {
                 await window.api.post(apiPath(`/lxmf/conversations/${conversation.destination_hash}/mark-as-read`));
                 GlobalEmitter.emit(EMITTER_EVENTS.NOTIFICATIONS_CHANGED);
-                NotificationUtils.clearMessageNotifications(conversation.destination_hash);
+                if (canReadConversation()) NotificationUtils.clearMessageNotifications(conversation.destination_hash);
                 if (wasUnread && useUnreadStore().unreadConversationsCount > 0) {
                     useUnreadStore().unreadConversationsCount -= 1;
                 }

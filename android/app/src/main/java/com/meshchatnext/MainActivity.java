@@ -39,6 +39,7 @@ import android.webkit.WebBackForwardList;
 import android.webkit.WebHistoryItem;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -126,6 +127,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean startupNavigationInFlight = false;
     private int startupNavigationGeneration = 0;
     private boolean backendFailed = false;
+    private boolean choosingBackend;
     private boolean activityResumedForService = false;
     private int meshchatServerStartAttempts = 0;
     private int connectionAttempts = 0;
@@ -276,6 +278,12 @@ public class MainActivity extends AppCompatActivity {
         // or keyboard/resize gaps. Prefer last saved UI theme (default dark).
         applyShellCanvasTheme(resolvePreferredUiTheme());
         webView.setVisibility(android.view.View.INVISIBLE);
+        String savedRemote = getSharedPreferences(SHELL_PREFS, MODE_PRIVATE)
+            .getString(PREF_REMOTE_BACKEND_URL, null);
+        if (!RemoteBackendUrl.isValid(savedRemote)) {
+            showRemoteBackendMigration();
+            return;
+        }
         final boolean remoteBackend = isRemoteBackendMode();
         showLoading(remoteBackend ? "Connecting to remote backend…" : "Starting Meshchat neXt…");
 
@@ -434,23 +442,35 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
                 String errorUrl = error != null ? error.getUrl() : null;
-                Uri uri = errorUrl != null ? Uri.parse(errorUrl) : null;
-                if (isAllowedWebViewNavigationUri(uri)) {
-                    // Local and configured remote backends often use self-signed TLS.
-                    handler.proceed();
+                if (!remoteBackend && RemoteBackendUrl.isLocalBackendUrl(errorUrl)) {
+                    if (error != null && LocalBackendAuth.isAuthorizedLocalCertificate(
+                        error.getCertificate()
+                    )) {
+                        handler.proceed();
+                    } else {
+                        handler.cancel();
+                    }
                     return;
                 }
                 handler.cancel();
             }
         });
-        webView.addJavascriptInterface(new MeshchatNextAndroidBridge(this), "MeshchatNextAndroid");
-        webView.setDownloadListener(this::onWebViewDownloadStart);
+        if (remoteBackend) {
+            webView.addJavascriptInterface(new RemoteSettingsBridge(), "MeshchatNextAndroid");
+        } else {
+            webView.addJavascriptInterface(new MeshchatNextAndroidBridge(this), "MeshchatNextAndroid");
+            webView.setDownloadListener(this::onWebViewDownloadStart);
+        }
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
                 runOnUiThread(() -> {
                     if (callback == null) {
+                        return;
+                    }
+                    if (remoteBackend || !RemoteBackendUrl.isLocalBackendUrl(origin)) {
+                        callback.invoke(origin, false, false);
                         return;
                     }
                     if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.ACCESS_FINE_LOCATION)
@@ -488,6 +508,10 @@ public class MainActivity extends AppCompatActivity {
                         return;
                     }
 
+                    if (remoteBackend || !RemoteBackendUrl.isLocalBackendUrl(String.valueOf(request.getOrigin()))) {
+                        request.deny();
+                        return;
+                    }
                     boolean needsAudioCapture = false;
                     boolean needsVideoCapture = false;
                     for (String resource : request.getResources()) {
@@ -659,7 +683,7 @@ public class MainActivity extends AppCompatActivity {
             scheduleConnectionRetry("Connecting to remote backend…");
         } else {
             startMeshChatServer();
-            scheduleConnectionRetry("Connecting to local server...");
+            authorizeLocalBackendAndConnect();
         }
     }
 
@@ -689,7 +713,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void ensureConnectionServiceWhileVisible() {
-        if (!activityResumedForService || isFinishing() || backendFailed) return;
+        if (!activityResumedForService || isFinishing() || backendFailed || choosingBackend) return;
         try {
             ContextCompat.startForegroundService(this, new Intent(this, MeshChatForegroundService.class));
         } catch (IllegalStateException | SecurityException unavailable) {
@@ -1001,7 +1025,13 @@ public class MainActivity extends AppCompatActivity {
                 String appFilesDir = AndroidStorageManager.resolveActiveBaseDir(MainActivity.this).getAbsolutePath();
                 // Pass Activity so usb4a / org.able.BLE can open RNode USB and BLE.
                 py.getModule("meshchat_wrapper").callAttr(
-                    "start_server", SERVER_PORT, appFilesDir, MainActivity.this);
+                    "start_server",
+                    SERVER_PORT,
+                    appFilesDir,
+                    MainActivity.this,
+                    false,
+                    LocalBackendAuth.getOrCreateToken(MainActivity.this)
+                );
             } catch (Exception e) {
                 final String stack = toStackTrace(e);
                 runOnUiThread(() -> {
@@ -1020,6 +1050,41 @@ public class MainActivity extends AppCompatActivity {
                 });
             }
         }).start();
+    }
+
+    private void authorizeLocalBackendAndConnect() {
+        new Thread(() -> {
+            for (int attempt = 0; attempt < MAX_CONNECTION_ATTEMPTS; attempt++) {
+                if (backendFailed || isFinishing() || isDestroyed()) {
+                    return;
+                }
+                if (LocalBackendAuth.authorizeWebViewIfBackendReady(MainActivity.this)) {
+                    runOnUiThread(() -> {
+                        if (backendFailed || isFinishing() || isDestroyed()) {
+                            return;
+                        }
+                        beginStartupNavigation();
+                        scheduleConnectionRetry("Connecting to local server...");
+                    });
+                    return;
+                }
+                try {
+                    Thread.sleep(CONNECTION_RETRY_INITIAL_DELAY_MS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+            runOnUiThread(() -> {
+                if (!backendFailed && !isFinishing() && !isDestroyed()) {
+                    backendFailed = true;
+                    showStartupError(
+                        "Meshchat neXt could not authenticate its local backend.",
+                        null
+                    );
+                }
+            });
+        }, "meshchat-backend-auth").start();
     }
 
     private boolean isStartupRequest(String url) {
@@ -1059,6 +1124,39 @@ public class MainActivity extends AppCompatActivity {
         }
         finishAffinity();
         android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
+    // No backend has started yet. Do not load the previous HTTP URL or assume
+    // that replacing its scheme or port would reach the same server.
+    private void showRemoteBackendMigration() {
+        choosingBackend = true;
+        EditText address = new EditText(this);
+        address.setSingleLine();
+        address.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+            | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        address.setHint(R.string.remote_backend_https_hint);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(R.string.remote_backend_update_title)
+            .setMessage(R.string.remote_backend_update_message)
+            .setView(address)
+            .setPositiveButton(R.string.remote_backend_save, null)
+            .setNeutralButton(R.string.remote_backend_use_local, (which, button) -> {
+                persistRemoteBackendUrl(null);
+                recreate();
+            })
+            .setNegativeButton(android.R.string.cancel, (which, button) -> finish())
+            .setOnCancelListener(which -> finish())
+            .show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            String url = RemoteBackendUrl.normalize(address.getText().toString());
+            if (url == null) {
+                address.setError(getString(R.string.remote_backend_https_hint));
+                return;
+            }
+            persistRemoteBackendUrl(url);
+            dialog.dismiss();
+            recreate();
+        });
     }
 
     private void offerSwitchToLocalBackend(String title, @Nullable String detail) {
@@ -1102,6 +1200,10 @@ public class MainActivity extends AppCompatActivity {
                     connectionAttempts = 0;
                     if (errorText != null) {
                         errorText.setVisibility(android.view.View.GONE);
+                    }
+                    if (!isRemoteBackendMode()) {
+                        recreate();
+                        return;
                     }
                     beginStartupNavigation();
                     scheduleConnectionRetry("Connecting to remote backend…");
@@ -1595,6 +1697,9 @@ public class MainActivity extends AppCompatActivity {
         File tempFile = null;
         try {
             Request.Builder builder = new Request.Builder().url(url);
+            if (RemoteBackendUrl.isLocalBackendUrl(url)) {
+                LocalBackendAuth.authorize(appContext, builder);
+            }
             String cookie = CookieManager.getInstance().getCookie(url);
             if (cookie != null && !cookie.isEmpty()) {
                 builder.addHeader("Cookie", cookie);
@@ -1650,6 +1755,31 @@ public class MainActivity extends AppCompatActivity {
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show();
             }
         });
+    }
+
+    /** Remote pages can request a return to local mode only with native confirmation. */
+    private final class RemoteSettingsBridge {
+        @JavascriptInterface
+        public String getRemoteBackendUrl() { return resolveBackendUrl(); }
+
+        @JavascriptInterface
+        public String getEffectiveBackendUrl() { return resolveBackendUrl(); }
+
+        @JavascriptInterface
+        public boolean isRemoteBackend() { return true; }
+
+        @JavascriptInterface
+        public String setRemoteBackendUrlAndRestart(String url) {
+            if (url == null || !url.trim().isEmpty()) return "unsupported";
+            runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this)
+                .setMessage(R.string.remote_backend_use_local)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    persistRemoteBackendUrl(null);
+                    restartAppForBackendChange();
+                }).show());
+            return "ok";
+        }
     }
 
     private static class MeshchatNextAndroidBridge {
@@ -2685,6 +2815,11 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public void showMessageNotification(String title, String body, String destinationHash) {
             AndroidNotificationBridge.showInboundMessage(title, body, null, destinationHash);
+        }
+
+        @JavascriptInterface
+        public boolean isConversationUiForeground() {
+            return AndroidNotificationBridge.isConversationUiForeground();
         }
 
         @JavascriptInterface

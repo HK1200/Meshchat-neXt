@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: 0BSD
 
+import pytest
+
 from meshchatnext.src.backend import reticulum_config_guard as guard
 
 
@@ -38,22 +40,9 @@ def test_repair_unparseable_reticulum_config_rewrites_file(tmp_path):
         "[reticulum]\n[[broken\n[interfaces]\n",
         encoding="utf-8",
     )
-    written = []
-
-    def write_default(path: str) -> None:
-        written.append(path)
-        with open(path, "w", encoding="utf-8") as handle:  # nosec: PTC-W6004
-            handle.write("[reticulum]\n[interfaces]\nfixed = true\n")
-
-    assert (
-        guard.repair_unparseable_reticulum_config(
-            str(config_path),
-            write_default=write_default,
-        )
-        is True
-    )
-    assert written == [str(config_path)]
-    assert "fixed = true" in config_path.read_text(encoding="utf-8")
+    assert guard.repair_unparseable_reticulum_config(str(config_path))
+    assert guard.reticulum_config_is_parseable(str(config_path))
+    assert "AutoInterface" not in config_path.read_text(encoding="utf-8")
 
 
 def test_repair_unparseable_reticulum_config_skips_valid_file(tmp_path):
@@ -67,12 +56,51 @@ share_instance = False
         encoding="utf-8",
     )
 
-    assert (
-        guard.repair_unparseable_reticulum_config(
-            str(config_path),
-            write_default=lambda _path: (_ for _ in ()).throw(
-                AssertionError("should not write"),
-            ),
-        )
-        is False
-    )
+    original = config_path.read_bytes()
+    assert not guard.repair_unparseable_reticulum_config(str(config_path))
+    assert config_path.read_bytes() == original
+    assert not list(tmp_path.glob("config.corrupt.*"))
+
+
+def test_backups_in_same_second_preserve_each_original(tmp_path, monkeypatch):
+    monkeypatch.setattr(guard.time, "strftime", lambda *_args: "20261212-190000")
+    path = tmp_path / "config"
+    path.write_bytes(b"earlier")
+    first = guard.backup_reticulum_config_file(str(path))
+    path.write_bytes(b"later")
+    second = guard.backup_reticulum_config_file(str(path))
+    assert first and second and first != second
+    assert (tmp_path / first).read_bytes() == b"earlier"
+    assert (tmp_path / second).read_bytes() == b"later"
+
+
+def test_repair_preserves_concurrent_edit(tmp_path, monkeypatch):
+    path = tmp_path / "config"
+    path.write_bytes(b"[[broken")
+    backup = guard.backup_reticulum_config_file
+
+    def edit_after_backup(config_path):
+        saved = backup(config_path)
+        path.write_bytes(b"[reticulum]\n[interfaces]\n")
+        return saved
+
+    monkeypatch.setattr(guard, "backup_reticulum_config_file", edit_after_backup)
+    with pytest.raises(OSError, match="changed during backup"):
+        guard.repair_unparseable_reticulum_config(str(path))
+    assert path.read_bytes() == b"[reticulum]\n[interfaces]\n"
+    assert next(tmp_path.glob("config.corrupt.*")).read_bytes() == b"[[broken"
+
+
+def test_backup_io_failure_keeps_only_the_original(tmp_path, monkeypatch):
+    path = tmp_path / "config"
+    path.write_bytes(b"[[broken")
+
+    def fail_copy(source, destination):
+        destination.write(source.read(2))
+        raise OSError("simulated disk full")
+
+    monkeypatch.setattr(guard.shutil, "copyfileobj", fail_copy)
+    with pytest.raises(OSError, match="backup"):
+        guard.repair_unparseable_reticulum_config(str(path))
+    assert path.read_bytes() == b"[[broken"
+    assert list(tmp_path.iterdir()) == [path]

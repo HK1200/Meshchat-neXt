@@ -432,14 +432,18 @@
                 }
             }
 
-            async function restoreBackupPath(backupPath) {
+            async function restoreBackupCapability(restoreToken) {
                 if (!window.electron?.restoreDatabaseBackup) {
                     setRecoveryStatus("Restore is only available in the desktop app.", true);
                     return;
                 }
                 setRecoveryStatus("Restoring database backup. This can take a minute...");
-                const result = await window.electron.restoreDatabaseBackup(backupPath);
+                const result = await window.electron.restoreDatabaseBackup(restoreToken);
                 if (!result?.ok) {
+                    if (result?.canceled) {
+                        setRecoveryStatus("Database restore canceled.");
+                        return;
+                    }
                     const detail = result?.stderr || result?.error || "Restore failed.";
                     setRecoveryStatus(detail, true);
                     return;
@@ -503,11 +507,11 @@
 
                 if (restoreLatest) {
                     restoreLatest.addEventListener("click", async () => {
-                        if (!preferredBackup?.path) {
+                        if (!preferredBackup?.restoreToken) {
                             setRecoveryStatus("No backup is available to restore.", true);
                             return;
                         }
-                        await restoreBackupPath(preferredBackup.path);
+                        await restoreBackupCapability(preferredBackup.restoreToken);
                     });
                 }
 
@@ -517,7 +521,7 @@
                         if (!picked) {
                             return;
                         }
-                        await restoreBackupPath(picked);
+                        await restoreBackupCapability(picked);
                     });
                 }
 
@@ -543,8 +547,8 @@
 
                 if (openBackups && info.paths?.backupsDir) {
                     openBackups.addEventListener("click", async () => {
-                        if (window.electron?.openPath) {
-                            await window.electron.openPath(info.paths.backupsDir);
+                        if (window.electron?.showPathInFolder) {
+                            await window.electron.showPathInFolder(info.paths.backupsDir);
                         }
                     });
                 }

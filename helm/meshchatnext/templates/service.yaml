@@ -1,3 +1,5 @@
+{{- include "meshchatnext.validateExposure" . }}
+{{- if .Values.service.enabled }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -13,3 +15,4 @@ spec:
           name: https
     selector:
         {{- include "meshchatnext.selectorLabels" . | nindent 8 }}
+{{- end }}

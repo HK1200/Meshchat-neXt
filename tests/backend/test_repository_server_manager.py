@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: 0BSD
 
+import hashlib
+import io
 import time
+import urllib.error
 import urllib.request
 from unittest.mock import patch
 
@@ -8,12 +11,47 @@ import pytest
 
 from meshchatnext.src.backend.repository_server_manager import (
     RepositoryServerManager,
+    _download_http_to_file,
+    _download_wheel_via_pypi_index,
+    _PyPIArtifactRedirectHandler,
     build_repository_index_html,
     bundled_pip_targets,
     download_bundled_wheels_to_directory,
     meshchat_bundle_project_root,
     stage_local_meshchatnext_wheel_into_bundled_dir,
 )
+
+_PYPI_WHEEL_URL = (
+    "https://files.pythonhosted.org/packages/aa/bb/example-1.0-py3-none-any.whl"
+)
+
+
+class _FakeWheelResponse:
+    def __init__(self, body: bytes, url: str = _PYPI_WHEEL_URL):
+        self._body = io.BytesIO(body)
+        self._url = url
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, _exc_type, _exc, _tb):
+        return False
+
+    def read(self, size: int = -1) -> bytes:
+        return self._body.read(size)
+
+    def geturl(self) -> str:
+        return self._url
+
+
+class _FakeWheelOpener:
+    def __init__(self, response: _FakeWheelResponse):
+        self._response = response
+
+    def open(self, request, timeout):
+        assert request.full_url == _PYPI_WHEEL_URL
+        assert timeout == 900.0
+        return self._response
 
 
 def test_bundled_pip_targets_includes_extra_from_env(monkeypatch):
@@ -99,6 +137,125 @@ def test_stage_local_meshchatnext_wheel_copies_newest(tmp_path):
     assert out.name == newer.name
     assert (dest / newer.name).read_bytes() == b"new"
     assert not (dest / older.name).exists()
+
+
+def test_verified_pypi_wheel_atomically_replaces_target(tmp_path):
+    payload = b"valid wheel payload"
+    target = tmp_path / "example.whl"
+    target.write_bytes(b"old wheel")
+    opener = _FakeWheelOpener(_FakeWheelResponse(payload))
+
+    with patch(
+        "meshchatnext.src.backend.repository_server_manager.urllib.request.build_opener",
+        return_value=opener,
+    ):
+        _download_http_to_file(
+            _PYPI_WHEEL_URL,
+            target,
+            expected_sha256=hashlib.sha256(payload).hexdigest(),
+            expected_size=len(payload),
+        )
+
+    assert target.read_bytes() == payload
+    assert not target.with_name(target.name + ".part").exists()
+
+
+def test_pypi_wheel_digest_mismatch_preserves_existing_target(tmp_path):
+    payload = b"substituted wheel payload"
+    target = tmp_path / "example.whl"
+    target.write_bytes(b"known good wheel")
+    opener = _FakeWheelOpener(_FakeWheelResponse(payload))
+
+    with (
+        patch(
+            "meshchatnext.src.backend.repository_server_manager.urllib.request.build_opener",
+            return_value=opener,
+        ),
+        pytest.raises(ValueError, match="sha256 mismatch"),
+    ):
+        _download_http_to_file(
+            _PYPI_WHEEL_URL,
+            target,
+            expected_sha256="0" * 64,
+            expected_size=len(payload),
+        )
+
+    assert target.read_bytes() == b"known good wheel"
+    assert not target.with_name(target.name + ".part").exists()
+
+
+def test_pypi_wheel_body_cannot_exceed_metadata_size(tmp_path):
+    payload = b"wheel body larger than declared"
+    target = tmp_path / "example.whl"
+    opener = _FakeWheelOpener(_FakeWheelResponse(payload))
+
+    with (
+        patch(
+            "meshchatnext.src.backend.repository_server_manager.urllib.request.build_opener",
+            return_value=opener,
+        ),
+        pytest.raises(ValueError, match="exceeds metadata size"),
+    ):
+        _download_http_to_file(
+            _PYPI_WHEEL_URL,
+            target,
+            expected_sha256=hashlib.sha256(payload).hexdigest(),
+            expected_size=len(payload) - 1,
+        )
+
+    assert not target.exists()
+    assert not target.with_name(target.name + ".part").exists()
+
+
+@pytest.mark.parametrize(
+    ("entry_update", "expected_error"),
+    [
+        ({"digests": {}}, "pypi_missing_sha256"),
+        ({"size": 0}, "pypi_bad_wheel_size"),
+        ({"url": "https://evil.example/example.whl"}, "pypi_bad_artifact_url"),
+    ],
+)
+def test_pypi_metadata_must_supply_safe_integrity_fields(
+    tmp_path,
+    entry_update,
+    expected_error,
+):
+    entry = {
+        "packagetype": "bdist_wheel",
+        "url": _PYPI_WHEEL_URL,
+        "filename": "example-1.0-py3-none-any.whl",
+        "size": 20,
+        "digests": {"sha256": "a" * 64},
+    }
+    entry.update(entry_update)
+    with (
+        patch(
+            "meshchatnext.src.backend.repository_server_manager._pypi_project_json",
+            return_value={"urls": [entry]},
+        ),
+        patch(
+            "meshchatnext.src.backend.repository_server_manager._download_http_to_file"
+        ) as download,
+    ):
+        ok, error = _download_wheel_via_pypi_index("example", tmp_path)
+
+    assert ok is False
+    assert error == expected_error
+    download.assert_not_called()
+
+
+def test_pypi_redirect_handler_rejects_unexpected_destination():
+    handler = _PyPIArtifactRedirectHandler()
+
+    with pytest.raises(urllib.error.URLError, match="unsafe PyPI artifact redirect"):
+        handler.redirect_request(
+            None,
+            None,
+            302,
+            "Found",
+            {},
+            "https://evil.example/example.whl",
+        )
 
 
 def test_build_repository_index_html_lists_files(tmp_path):
@@ -253,3 +410,18 @@ def test_http_restart_uses_last_listen(tmp_path):
     assert b["ok"] is True
     assert b["port"] == port
     mgr.stop_http_server()
+
+
+def test_checkout_wheel_only_replaces_self_and_preserves_external_failures(tmp_path):
+    local = tmp_path / "meshchat_next-0.1.44-py3-none-any.whl"
+    local.write_bytes(b"built from this checkout")
+    dest = tmp_path / "bundle"
+    with patch(
+        "meshchatnext.src.backend.repository_server_manager._download_wheel_via_pypi_index",
+        return_value=(False, "sha256 mismatch"),
+    ) as fetch:
+        result = download_bundled_wheels_to_directory(dest, local_wheel=local)
+    assert (dest / local.name).read_bytes() == local.read_bytes()
+    assert result["downloaded"] == ["meshchat-next"]
+    assert set(result["failed"]) == set(bundled_pip_targets()) - {"meshchat-next"}
+    assert all(call.args[0] != "meshchat-next" for call in fetch.call_args_list)

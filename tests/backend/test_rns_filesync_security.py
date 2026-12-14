@@ -146,6 +146,20 @@ def test_acl_grant_accepts_all_alias(handler):
     assert handler.get_acl()["rules"]["read"] == ["all"]
 
 
+def test_acl_defaults_to_deny_without_saved_policy(handler):
+    permissions = handler._permissions()
+    stranger = "cc" * 16
+
+    assert handler.get_acl() == {
+        "enforce": True,
+        "rules": {"read": [], "write": [], "delete": []},
+    }
+    assert not permissions.can_connect(stranger)
+    assert not permissions.check(stranger, "read")
+    assert not permissions.check(stranger, "write")
+    assert not permissions.check(stranger, "delete")
+
+
 def test_acl_enforce_false_persists_across_reload(tmp_path):
     storage = tmp_path / "id"
     storage.mkdir()

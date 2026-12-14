@@ -17,7 +17,7 @@ MESHCHAT_DISABLE_PLUGINS=true
 - React to mesh events (announces, RNS link traffic)
 - Call narrowly declared backend managers (path table, debug log, bug reports, RNS links)
 - Keep a private key-value store (storage: isolated)
-- Optionally fetch clearnet HTTP (network: fetch), still subject to **Privacy mode**
+- Let a backend runtime use clearnet HTTP (network: fetch), still subject to **Privacy mode**
 
 Plugins cannot rewrite core Meshchat neXt. They do not get open-ended filesystem or process control unless you opt into Sideband Python plugins (see below).
 
@@ -25,7 +25,7 @@ Plugins cannot rewrite core Meshchat neXt. They do not get open-ended filesystem
 
 | Runtime        | Where it runs                 | Trust level                                     |
 | -------------- | ----------------------------- | ----------------------------------------------- |
-| Frontend JS    | Browser Web Worker            | Medium. Sandboxed worker, capability grants     |
+| Frontend JS    | Opaque-origin browser Worker   | Medium. Network-isolated, capability grants     |
 | Backend WASM   | wasmtime on the server        | Medium. Fuel-metered, capability-gated host     |
 | Backend Python | In-process with Meshchat neXt | High. Permission-checked in-process host        |
 | Sideband *.py  | In-process, flat files        | Highest. Opt-in danger switch, full host access |
@@ -47,7 +47,7 @@ Pick ZIP or .wasm file in Settings -> Plugins
     |
     --> Enable
     |
-    --> Frontend Worker loads (if present)
+    --> Opaque-origin frontend Worker loads (if present)
     --> Backend WASM / Python activates (if present)
 ```
 
@@ -166,12 +166,14 @@ Call managers from a plugin with POST /api/v1/plugins/{id}/invoke and method: "c
 
 ### Storage and network
 
-| Permission        | Effect                                                                |
-| ----------------- | --------------------------------------------------------------------- |
-| storage: isolated | Private key-value store in the Meshchat neXt database                 |
-| storage: none     | No plugin storage                                                     |
-| network: fetch    | Outbound HTTP allowed (still blocked by Privacy mode when that is on) |
-| network: none     | No clearnet fetch                                                     |
+| Permission        | Effect                                                                       |
+| ----------------- | ---------------------------------------------------------------------------- |
+| storage: isolated | Private key-value store in the Meshchat neXt database                        |
+| storage: none     | No plugin storage                                                            |
+| network: fetch    | Backend outbound HTTP may be used when the grant and Privacy mode allow it    |
+| network: none     | Backend host APIs deny clearnet fetch                                        |
+
+Frontend JavaScript never receives ambient network access, including when a package also declares `network: fetch`. Browser plugins use the typed `api` methods; this prevents plugin code from inheriting the signed-in application's HTTP authority. A backend runtime can inspect its separately enforced network grant.
 
 Install preview also scans plugin files for external http:// / https:// URLs and shows them before you grant network access.
 
@@ -184,16 +186,17 @@ Settings enable plugin
     |
     --> Fetch frontend entry as text
     |
-    --> Spawn pluginWorker.js (module Worker)
+    --> Create sandboxed iframe without allow-same-origin
+    --> Apply connect-src 'none' and spawn pluginWorker.js inside it
     |
     --> Register nav / tools contributions
     |
     --> Subscribe to plugin.event on /ws (if hooks granted)
     |
-    --> Worker may invoke backend via /api/v1/plugins/{id}/invoke
+    --> Host may invoke backend via /api/v1/plugins/{id}/invoke
 ```
 
-The Worker talks to the host with typed messages (init, event, request). The host never gives the Worker a raw privileged API.
+The opaque-origin Worker talks to the host with typed messages (init, event, request). Its CSP blocks ambient HTTP, WebSocket, and EventSource access, so application operations must cross the capability broker. The host never gives the Worker a raw privileged API.
 
 ## How a backend plugin runs
 

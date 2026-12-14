@@ -232,6 +232,21 @@ def test_attach_client_returns_false_without_active_call():
     assert mock_client not in bridge.clients
 
 
+def test_attach_client_enforces_atomic_client_cap():
+    tele_mgr = MagicMock()
+    tele_mgr.telephone.active_call = object()
+    tele_mgr.is_voicemail_session_active = False
+    bridge = WebAudioBridge(tele_mgr, MagicMock())
+    bridge.clients.update(object() for _ in range(bridge.MAX_CLIENTS))
+    bridge._ensure_remote_tx = MagicMock()
+    bridge._ensure_rx_tee = MagicMock()
+
+    assert bridge.attach_client(object()) is False
+    assert len(bridge.clients) == bridge.MAX_CLIENTS
+    bridge._ensure_remote_tx.assert_not_called()
+    bridge._ensure_rx_tee.assert_not_called()
+
+
 class _TeleMgrNoTelephone:
     """Telephone manager shape without a telephone attribute (edge case)."""
 
@@ -576,6 +591,43 @@ async def test_send_bytes_to_all_detaches_stale_clients():
     assert stale_client not in bridge.clients
 
 
+@pytest.mark.asyncio
+async def test_send_bytes_to_all_rechecks_policy_before_pcm_delivery():
+    bridge = WebAudioBridge(MagicMock(), MagicMock())
+    allowed = MagicMock()
+    allowed._meshchatnext_policy_authorizer = AsyncMock(return_value=True)
+    allowed.send_bytes = AsyncMock()
+    allowed.close = AsyncMock()
+    blocked = MagicMock()
+    blocked._meshchatnext_policy_authorizer = AsyncMock(return_value=False)
+    blocked.send_bytes = AsyncMock()
+    blocked.close = AsyncMock()
+    bridge.clients = {allowed, blocked}
+
+    await bridge._send_bytes_to_all(b"private-pcm")
+
+    allowed.send_bytes.assert_awaited_once_with(b"private-pcm")
+    allowed.close.assert_not_awaited()
+    blocked.send_bytes.assert_not_awaited()
+    blocked.close.assert_awaited_once_with(code=1008)
+    assert allowed in bridge.clients
+    assert blocked not in bridge.clients
+
+
+@pytest.mark.asyncio
+async def test_send_bytes_to_all_drops_revoked_session():
+    bridge = WebAudioBridge(MagicMock(), MagicMock())
+    revoked_client = MagicMock()
+    revoked_client.send_bytes = AsyncMock(return_value=None)
+    revoked_client._meshchatnext_session_authorized = AsyncMock(return_value=False)
+    bridge.clients = {revoked_client}
+
+    await bridge._send_bytes_to_all(b"pcm")
+
+    revoked_client.send_bytes.assert_not_awaited()
+    assert revoked_client not in bridge.clients
+
+
 def test_capture_restores_gain_control_for_quiet_and_loud_speech():
     np = pytest.importorskip("numpy")
     from LXST.Codecs import Raw
@@ -654,3 +706,17 @@ def test_source_timing_does_not_count_rejected_or_empty_batches():
     health = source.get_diagnostics()
     assert health["pcm_batches"] == health["pcm_bytes"] == 0
     assert health["maximum_input_gap_ms"] == health["maximum_push_ms"] == 0
+
+
+@pytest.mark.asyncio
+async def test_http_audio_without_installed_session_guard_fails_closed():
+    bridge = WebAudioBridge(MagicMock(), MagicMock())
+    client = MagicMock()
+    client._meshchatnext_request = object()
+    client.send_bytes = AsyncMock()
+    client.close = AsyncMock()
+    bridge.clients = {client}
+    await bridge._send_bytes_to_all(b"private")
+    client.send_bytes.assert_not_awaited()
+    client.close.assert_awaited_once_with(code=1008)
+    assert not bridge.clients

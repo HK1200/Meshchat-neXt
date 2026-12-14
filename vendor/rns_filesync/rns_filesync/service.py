@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import shutil
 import tempfile
 import threading
 import time
@@ -18,6 +19,12 @@ from rns_filesync.constants import (
     APP_NAME,
     ASPECT,
     BLOCK_SIZE,
+    MAX_INCOMING_BYTES,
+    MAX_INCOMING_FILE_BYTES,
+    MAX_INCOMING_TRANSFERS,
+    MAX_INCOMING_TRANSFERS_PER_PEER,
+    MAX_SYNC_STORAGE_BYTES,
+    MIN_FREE_STORAGE_BYTES,
     PATH_TIMEOUT_DEFAULT,
     RECONNECT_BASE_INTERVAL,
     RECONNECT_MAX_INTERVAL,
@@ -66,6 +73,12 @@ class FileSyncService:
         configpath: str | None = None,
         permissions: PermissionStore | dict | None = None,
         own_reticulum: bool = False,
+        max_incoming_file_bytes: int = MAX_INCOMING_FILE_BYTES,
+        max_incoming_transfers: int = MAX_INCOMING_TRANSFERS,
+        max_incoming_transfers_per_peer: int = MAX_INCOMING_TRANSFERS_PER_PEER,
+        max_incoming_bytes: int = MAX_INCOMING_BYTES,
+        max_sync_storage_bytes: int = MAX_SYNC_STORAGE_BYTES,
+        min_free_storage_bytes: int = MIN_FREE_STORAGE_BYTES,
     ):
         self.identity = identity
         self.sync_directory = os.path.realpath(os.path.expanduser(sync_directory))
@@ -74,6 +87,15 @@ class FileSyncService:
         self._provided_reticulum = reticulum
         self._own_reticulum = own_reticulum
         self.reticulum = None
+        self.max_incoming_file_bytes = max(1, int(max_incoming_file_bytes))
+        self.max_incoming_transfers = max(1, int(max_incoming_transfers))
+        self.max_incoming_transfers_per_peer = max(
+            1,
+            int(max_incoming_transfers_per_peer),
+        )
+        self.max_incoming_bytes = max(1, int(max_incoming_bytes))
+        self.max_sync_storage_bytes = max(1, int(max_sync_storage_bytes))
+        self.min_free_storage_bytes = max(0, int(min_free_storage_bytes))
 
         if isinstance(permissions, PermissionStore):
             self.permissions = permissions
@@ -92,6 +114,7 @@ class FileSyncService:
         self._incoming_ttl_s = 300.0
         self._outgoing: dict[tuple[str, str], float] = {}
         self._resources: dict[tuple[str, str], Any] = {}
+        self._inbound_resources: dict[int, dict[str, Any]] = {}
         self._browse_results: dict[str, list[dict[str, Any]]] = {}
         self._browse_events: dict[str, threading.Event] = {}
         self._connect_attempts: set[str] = set()
@@ -209,6 +232,8 @@ class FileSyncService:
 
             links = list(self._links.values())
             self._links.clear()
+            self._incoming.clear()
+            self._inbound_resources.clear()
             dest = self.destination
             self.destination = None
 
@@ -483,6 +508,9 @@ class FileSyncService:
     def _on_link_closed(self, link) -> None:
         peer_id = peer_id_from_link(link)
         with self._lock:
+            record = self._inbound_resources.pop(id(link), None)
+            if record is not None:
+                self._incoming.pop(record["path"], None)
             if peer_id and self._links.get(peer_id) is link:
                 self._links.pop(peer_id, None)
             else:
@@ -798,26 +826,196 @@ class FileSyncService:
                 os.unlink(tmp_path)
             self._end_outgoing(key)
 
+    @staticmethod
+    def _valid_content_hash(value: Any) -> bool:
+        if not isinstance(value, str) or len(value) != 64:
+            return False
+        try:
+            bytes.fromhex(value)
+        except ValueError:
+            return False
+        return True
+
+    def _resource_admission(self, advertisement) -> dict[str, Any]:
+        link = advertisement.link
+        sender = link.get_remote_identity()
+        if sender is None or not self.permissions.check(sender.hash, "write"):
+            raise ValueError("resource sender is not allowed to write")
+
+        advertised_size = advertisement.size
+        if (
+            not isinstance(advertised_size, int)
+            or isinstance(advertised_size, bool)
+            or advertised_size < 1
+            or advertised_size > self.max_incoming_file_bytes
+        ):
+            raise ValueError("advertised resource size is out of range")
+
+        metadata = advertisement.metadata
+        if not isinstance(metadata, dict):
+            raise ValueError("resource metadata is missing")
+        if "filepath" not in metadata:
+            raise ValueError("resource filepath is missing")
+        filepath = protocol.decode_metadata_value(metadata.get("filepath"))
+        if not isinstance(filepath, str):
+            raise ValueError("resource filepath is invalid")
+        safe = normalize_relpath(filepath)
+        expected_hash = protocol.decode_metadata_value(metadata.get("hash"))
+        if not self._valid_content_hash(expected_hash):
+            raise ValueError("resource content hash is invalid")
+        mode = protocol.decode_metadata_value(metadata.get("mode")) or "full"
+        if mode not in ("full", "delta"):
+            raise ValueError("resource mode is invalid")
+        expected_size = metadata.get("size")
+        if (
+            not isinstance(expected_size, int)
+            or isinstance(expected_size, bool)
+            or expected_size < 0
+            or expected_size > self.max_incoming_file_bytes
+        ):
+            raise ValueError("resource metadata size is out of range")
+
+        blocks = metadata.get("blocks") or []
+        if mode == "delta":
+            if not isinstance(blocks, list) or any(
+                not isinstance(block, int)
+                or isinstance(block, bool)
+                or block < 0
+                or block * BLOCK_SIZE >= self.max_incoming_file_bytes
+                for block in blocks
+            ):
+                raise ValueError("resource delta block list is invalid")
+        else:
+            blocks = []
+
+        peer_id = hex_hash(sender.hash)
+        reservation_bytes = max(advertised_size, expected_size)
+        return {
+            "link": link,
+            "peer_id": peer_id,
+            "path": safe,
+            "hash": expected_hash,
+            "mode": mode,
+            "size": expected_size,
+            "blocks": blocks,
+            "reserved_bytes": reservation_bytes,
+            "disk_bytes": advertised_size + expected_size,
+        }
+
+    def _sync_storage_bytes(
+        self,
+        snapshot: dict[str, dict[str, Any]] | None = None,
+    ) -> int:
+        total = 0
+        files = self.inventory.snapshot() if snapshot is None else snapshot
+        for info in files.values():
+            size = info.get("size")
+            if isinstance(size, int) and not isinstance(size, bool) and size > 0:
+                total += size
+        return total
+
+    def _has_free_storage(self, required_bytes: int) -> bool:
+        roots = [self.sync_directory, tempfile.gettempdir()]
+        if self.storage_dir:
+            storage_root = os.path.realpath(os.path.expanduser(self.storage_dir))
+            if os.path.isdir(storage_root):
+                roots.append(storage_root)
+        seen_devices: set[int] = set()
+        for root in roots:
+            stat = os.stat(root)
+            if stat.st_dev in seen_devices:
+                continue
+            seen_devices.add(stat.st_dev)
+            if shutil.disk_usage(root).free < required_bytes:
+                return False
+        return True
+
+    def _reserve_inbound_resource(self, record: dict[str, Any]) -> bool:
+        link_key = id(record["link"])
+        with self._lock:
+            if link_key in self._inbound_resources:
+                return False
+            if not self._incoming_fresh(record["path"]):
+                return False
+
+            reservations = list(self._inbound_resources.values())
+            if len(reservations) >= self.max_incoming_transfers:
+                return False
+            peer_reservations = [
+                item
+                for item in reservations
+                if item["peer_id"] == record["peer_id"]
+            ]
+            if len(peer_reservations) >= self.max_incoming_transfers_per_peer:
+                return False
+            peer_bytes = sum(item["reserved_bytes"] for item in peer_reservations)
+            if peer_bytes + record["reserved_bytes"] > self.max_incoming_file_bytes:
+                return False
+
+            reserved_bytes = sum(item["reserved_bytes"] for item in reservations)
+            if reserved_bytes + record["reserved_bytes"] > self.max_incoming_bytes:
+                return False
+
+            snapshot = self.inventory.snapshot()
+            current_size = self._sync_storage_bytes(snapshot)
+            current_info = snapshot.get(record["path"]) or {}
+            replaced_size = current_info.get("size", 0)
+            if not isinstance(replaced_size, int) or isinstance(replaced_size, bool):
+                replaced_size = 0
+            growth = max(0, record["size"] - replaced_size)
+            pending_growth = sum(item["growth"] for item in reservations)
+            if (
+                growth > 0
+                and current_size + pending_growth + growth
+                > self.max_sync_storage_bytes
+            ):
+                return False
+
+            required_free = (
+                self.min_free_storage_bytes
+                + sum(item["disk_bytes"] for item in reservations)
+                + record["disk_bytes"]
+            )
+            if not self._has_free_storage(required_free):
+                return False
+
+            record["growth"] = growth
+            self._inbound_resources[link_key] = record
+            return True
+
+    def _release_inbound_resource(self, link) -> dict[str, Any] | None:
+        with self._lock:
+            return self._inbound_resources.pop(id(link), None)
+
+    @staticmethod
+    def _discard_resource_data(resource) -> None:
+        data = getattr(resource, "data", None)
+        source_name = getattr(data, "name", None)
+        if hasattr(data, "close"):
+            with contextlib.suppress(Exception):
+                data.close()
+        if isinstance(source_name, (str, bytes, os.PathLike)):
+            with contextlib.suppress(OSError):
+                os.unlink(source_name)
+
     def _on_resource_advert(self, advertisement) -> bool:
         try:
-            if self.permissions.enabled:
-                sender = advertisement.link.get_remote_identity()
-                if sender is None:
-                    return False
-                return self.permissions.check(sender.hash, "write")
-            return True
-        except Exception:
+            record = self._resource_admission(advertisement)
+            return self._reserve_inbound_resource(record)
+        except (AttributeError, OSError, PathJailError, TypeError, ValueError):
             return False
 
     def _on_resource_started(self, resource) -> None:
+        with self._lock:
+            record = self._inbound_resources.get(id(resource.link))
+        if record is None:
+            return
+
         def progress(res):
-            path = None
-            if res.metadata and isinstance(res.metadata, dict):
-                path = protocol.decode_metadata_value(res.metadata.get("filepath"))
             self._emit(
                 self.on_sync_progress,
                 {
-                    "path": path,
+                    "path": record["path"],
                     "direction": "receive",
                     "progress": res.get_progress(),
                 },
@@ -826,71 +1024,48 @@ class FileSyncService:
         resource.progress_callback(progress)
 
     def _on_resource_concluded(self, resource) -> None:
-        if resource.status != RNS.Resource.COMPLETE:
-            filepath = None
-            if resource.metadata and isinstance(resource.metadata, dict):
-                filepath = protocol.decode_metadata_value(
-                    resource.metadata.get("filepath"),
-                )
-            if filepath:
-                with self._lock:
-                    self._incoming.pop(filepath, None)
-            RNS.log(f"Incoming resource failed status={resource.status}", RNS.LOG_ERROR)
-            return
-
-        if not resource.metadata or not isinstance(resource.metadata, dict):
-            return
-        if "filepath" not in resource.metadata:
-            return
-
-        filepath = protocol.decode_metadata_value(resource.metadata.get("filepath"))
-        expected_hash = (
-            protocol.decode_metadata_value(resource.metadata.get("hash")) or None
-        )
-        if isinstance(expected_hash, str) and not expected_hash.strip():
-            expected_hash = None
-        mode = protocol.decode_metadata_value(resource.metadata.get("mode")) or "full"
-        expected_size = resource.metadata.get("size")
-        blocks = resource.metadata.get("blocks") or []
-
-        if not self._require_perm(resource.link, "write"):
-            with self._lock:
-                self._incoming.pop(str(filepath), None)
-            RNS.log(
-                "Rejected resource: no write permission or unidentified peer",
-                RNS.LOG_WARNING,
-            )
+        with self._lock:
+            record = self._inbound_resources.get(id(resource.link))
+        if record is None:
+            self._discard_resource_data(resource)
+            RNS.log("Rejected unreserved incoming resource", RNS.LOG_WARNING)
             return
 
         try:
-            safe = normalize_relpath(str(filepath))
-            if not isinstance(blocks, list):
-                raise ValueError("invalid delta block list")
-            safe_blocks = [
-                b for b in blocks if isinstance(b, int) and not isinstance(b, bool)
-            ]
+            if resource.status != RNS.Resource.COMPLETE:
+                raise ValueError(f"incoming resource failed status={resource.status}")
+            if not self.permissions.check(record["peer_id"], "write"):
+                raise ValueError("resource sender is no longer allowed to write")
             commit_received_file(
                 self.sync_directory,
-                safe,
-                mode="delta" if mode == "delta" else "full",
+                record["path"],
+                mode=record["mode"],
                 resource_data=resource.data,
-                block_nums=safe_blocks if mode == "delta" else None,
-                expected_hash=expected_hash,
-                expected_size=int(expected_size) if expected_size is not None else None,
+                block_nums=record["blocks"] if record["mode"] == "delta" else None,
+                expected_hash=record["hash"],
+                expected_size=record["size"],
                 require_hash=True,
+                max_size=self.max_incoming_file_bytes,
             )
-            info = self.inventory.update_from_path(safe)
+            info = self.inventory.update_from_path(record["path"])
             self.inventory.save()
-            with self._lock:
-                self._incoming.pop(safe, None)
-            self._emit(self.on_file_updated, {"path": safe, "info": info})
-            self._broadcast_update(safe, exclude_link=resource.link)
-            RNS.log(f"Received {safe}", RNS.LOG_INFO)
+            self._emit(
+                self.on_file_updated,
+                {"path": record["path"], "info": info},
+            )
+            self._broadcast_update(record["path"], exclude_link=resource.link)
+            RNS.log(f"Received {record['path']}", RNS.LOG_INFO)
         except Exception as exc:
+            RNS.log(f"Failed to commit {record['path']}: {exc}", RNS.LOG_ERROR)
+            self._emit(
+                self.on_error,
+                {"error": str(exc), "path": record["path"]},
+            )
+        finally:
             with self._lock:
-                self._incoming.pop(str(filepath), None)
-            RNS.log(f"Failed to commit {filepath}: {exc}", RNS.LOG_ERROR)
-            self._emit(self.on_error, {"error": str(exc), "path": filepath})
+                self._incoming.pop(record["path"], None)
+            self._discard_resource_data(resource)
+            self._release_inbound_resource(resource.link)
 
     def _handle_empty_file(self, data: dict, link) -> None:
         filepath = data.get("path")

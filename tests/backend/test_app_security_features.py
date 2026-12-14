@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: 0BSD
 
 import secrets
+from unittest.mock import AsyncMock
 
 import bcrypt
 import pytest
@@ -83,6 +84,7 @@ async def test_ip_allowlist_middleware_blocks_api(mock_app):
 @pytest.mark.usefixtures("require_loopback_tcp")
 async def test_csrf_required_for_config_patch(mock_app, monkeypatch):
     monkeypatch.delenv("MESHCHAT_DISABLE_CSRF", raising=False)
+    mock_app._revoke_unauthorized_websocket_clients = AsyncMock(return_value=0)
     aio_app = _make_aio_app(mock_app, use_https=False)
 
     async with TestClient(TestServer(aio_app)) as client:
@@ -98,6 +100,7 @@ async def test_csrf_required_for_config_patch(mock_app, monkeypatch):
             headers=headers,
         )
         assert ok.status == 200
+        mock_app._revoke_unauthorized_websocket_clients.assert_awaited_once()
 
 
 @pytest.mark.asyncio

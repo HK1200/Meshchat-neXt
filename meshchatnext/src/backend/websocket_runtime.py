@@ -10,6 +10,7 @@ import asyncio
 import json
 import logging
 import secrets
+import threading
 import time
 from collections import deque
 from typing import Any
@@ -21,6 +22,20 @@ WS_RATE_RATE = 30.0
 WS_RATE_BURST = 60.0
 WS_RATE_ABUSE_STRIKES = 8
 WS_RATE_RETRY_AFTER_SEC = 1.0
+WS_RATE_BYTES_PER_TOKEN = 4 * 1024
+
+# Telephone audio sockets share the process-wide WebSocket cap and also have a
+# tighter route-specific cap. This includes sockets that have not attached to
+# an active call yet.
+WS_AUDIO_MAX_CLIENTS = 8
+
+# Process-wide inbound byte budget. The burst preserves one frame at the
+# transport cap, while the refill rate prevents reconnects or parallel sockets
+# from each acquiring a fresh large-frame parsing allowance.
+WS_INBOUND_BYTE_RATE = 2 * 1024 * 1024
+WS_INBOUND_BYTE_BURST = 16 * 1024 * 1024
+WS_PARSE_ERROR_LOG_INTERVAL_SEC = 5.0
+_WS_TEXT_SIZE_CHUNK_CHARS = 64 * 1024
 
 # Cost multipliers for expensive mutators (tokens consumed per message).
 WS_RATE_COST_HEAVY = 5.0
@@ -37,8 +52,8 @@ WS_HEAVY_TYPES = frozenset(
     },
 )
 
-# Application caps (bytes of decoded payload / string length). Global frame
-# max stays 50 MiB until Nomad chunking ships.
+# Application caps (bytes of decoded payload / string length). Large inbound
+# requests remain below the 16 MiB transport and process-wide byte budgets.
 WS_NOMAD_FILE_MAX_BYTES = 10 * 1024 * 1024
 WS_NOMAD_PAGE_MAX_CHARS = 4 * 1024 * 1024
 WS_ARCHIVE_CONTENT_MAX_CHARS = 4 * 1024 * 1024
@@ -148,7 +163,7 @@ class WsRuntimeCounters:
 
 
 class TokenBucket:
-    """Per-connection token bucket."""
+    """Generic refillable token bucket."""
 
     __slots__ = ("burst", "rate", "tokens", "updated")
 
@@ -160,21 +175,77 @@ class TokenBucket:
         self.tokens = float(burst)
         self.updated = time.monotonic()
 
-    def consume(self, cost: float = 1.0) -> bool:
+    def _refill(self) -> None:
         now = time.monotonic()
         elapsed = now - self.updated
         self.updated = now
         self.tokens = min(self.burst, self.tokens + elapsed * self.rate)
+
+    def available(self) -> float:
+        """Return currently available tokens after applying elapsed refill."""
+        self._refill()
+        return self.tokens
+
+    def consume(self, cost: float = 1.0) -> bool:
+        self._refill()
         if self.tokens < cost:
             return False
         self.tokens -= cost
         return True
 
 
-def message_rate_cost(msg_type: str | None) -> float:
-    if msg_type in WS_HEAVY_TYPES:
-        return WS_RATE_COST_HEAVY
-    return 1.0
+class WebSocketConnectionSlots:
+    """Atomically reserve process-wide and telephone-audio socket slots."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._clients: set[object] = set()
+        self._audio_clients: set[object] = set()
+
+    def reserve(
+        self,
+        client: object,
+        *,
+        max_clients: int,
+        audio: bool = False,
+        max_audio_clients: int = WS_AUDIO_MAX_CLIENTS,
+    ) -> bool:
+        """Reserve *client* before upgrade, returning False when a cap is full."""
+        with self._lock:
+            if client in self._clients or len(self._clients) >= max_clients:
+                return False
+            if audio and len(self._audio_clients) >= max_audio_clients:
+                return False
+            self._clients.add(client)
+            if audio:
+                self._audio_clients.add(client)
+            return True
+
+    def release(self, client: object) -> None:
+        with self._lock:
+            self._clients.discard(client)
+            self._audio_clients.discard(client)
+
+
+def message_rate_cost(msg_type: str | None, *, byte_length: int = 0) -> float:
+    cost = WS_RATE_COST_HEAVY if msg_type in WS_HEAVY_TYPES else 1.0
+    byte_cost = max(0, byte_length) / WS_RATE_BYTES_PER_TOKEN
+    return max(cost, byte_cost)
+
+
+def utf8_size_within_budget(raw: str, budget: float) -> int | None:
+    """Return UTF-8 wire bytes when within *budget*, without a full-size copy."""
+    if not isinstance(raw, str) or budget < 0 or len(raw) > budget:
+        return None
+    if raw.isascii():
+        return len(raw)
+    total = 0
+    for offset in range(0, len(raw), _WS_TEXT_SIZE_CHUNK_CHARS):
+        chunk = raw[offset : offset + _WS_TEXT_SIZE_CHUNK_CHARS]
+        total += len(chunk.encode("utf-8"))
+        if total > budget:
+            return None
+    return total
 
 
 def topic_for_type(msg_type: str | None) -> str:

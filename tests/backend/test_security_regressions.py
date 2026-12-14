@@ -9,18 +9,24 @@ only silences the reported case still fails here.
 from __future__ import annotations
 
 import os
+import secrets
 import sqlite3
 import tempfile
 import threading
+from contextlib import closing
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import bcrypt
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
+from aiohttp_session import setup as setup_session
 
 from meshchatnext.src.backend.database import Database
 from meshchatnext.src.backend.database.provider import DatabaseProvider
 from meshchatnext.src.backend.http.errors import http_error_from_exception
+from tests.backend.conftest import fetch_api_csrf_headers
 
 
 @pytest.fixture(autouse=True)
@@ -398,6 +404,140 @@ class TestDocsVersionSymlink:
 
 
 class TestReticulumRecoverGuard:
+    @staticmethod
+    def _persist_identity(app, temp_db):
+        # mock_app redirects live writes to temp_db. Recovery opens the
+        # identity database independently after the context is gone.
+        folder = Path(app.storage_dir) / "identities" / app.identity.hash.hex()
+        folder.mkdir(parents=True, exist_ok=True)
+        with (
+            closing(sqlite3.connect(temp_db)) as source,
+            closing(sqlite3.connect(folder / "database.db")) as target,
+        ):
+            source.backup(target)
+
+    def test_missing_database_blocks_privileged_recovery(self, mock_app, tmp_path):
+        from meshchatnext.src.backend.startup_recovery_auth import (
+            load_startup_auth_state,
+        )
+
+        with (
+            patch.object(mock_app, "storage_dir", str(tmp_path / "missing")),
+            patch.object(mock_app, "current_context", None),
+        ):
+            state = load_startup_auth_state(mock_app)
+            assert state.available is False
+            assert state.enabled is True
+
+    @staticmethod
+    def _aio_app(app):
+        app.session_secret_key = secrets.token_urlsafe(32)
+        app.use_https = False
+        routes = web.RouteTableDef()
+        middlewares = app._define_routes(routes)
+        aio_app = web.Application()
+        setup_session(aio_app, app._encrypted_cookie_storage(False))
+        aio_app.middlewares.extend(middlewares)
+        aio_app.add_routes(routes)
+        return aio_app
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"disable_interfaces": ["TCP Client Interface"]},
+            {"disable_all_interfaces": True},
+        ],
+    )
+    async def test_degraded_recover_rejects_csrf_only_session(
+        self,
+        mock_app,
+        temp_db,
+        payload,
+    ):
+        mock_app.config.auth_enabled.set(True)
+        mock_app.config.auth_password_hash.set(
+            bcrypt.hashpw(b"recovery-password", bcrypt.gensalt()).decode("utf-8"),
+        )
+        aio_app = self._aio_app(mock_app)
+        self._persist_identity(mock_app, temp_db)
+        original_context = mock_app.current_context
+        mock_app.current_context = None
+
+        try:
+            with (
+                patch(
+                    "meshchatnext.src.backend.rns_startup_recovery.disable_named_interfaces_in_config",
+                ) as disable_interfaces,
+                patch.object(mock_app, "setup_identity") as setup_identity,
+            ):
+                async with TestClient(TestServer(aio_app)) as client:
+                    headers = await fetch_api_csrf_headers(client)
+                    response = await client.post(
+                        "/api/v1/reticulum/recover",
+                        json=payload,
+                        headers=headers,
+                    )
+                    assert response.status == 401
+                disable_interfaces.assert_not_called()
+                setup_identity.assert_not_called()
+        finally:
+            mock_app.current_context = original_context
+
+    @pytest.mark.asyncio
+    async def test_degraded_recover_accepts_valid_operator_session(
+        self,
+        mock_app,
+        temp_db,
+    ):
+        password = "recovery-password"
+        mock_app.config.auth_enabled.set(True)
+        mock_app.config.auth_password_hash.set(
+            bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8"),
+        )
+        mock_app.config.auth_session_epoch.set(7)
+        aio_app = self._aio_app(mock_app)
+        self._persist_identity(mock_app, temp_db)
+        original_context = mock_app.current_context
+
+        try:
+            async with TestClient(TestServer(aio_app)) as client:
+                headers = await fetch_api_csrf_headers(client)
+                login = await client.post(
+                    "/api/v1/auth/login",
+                    json={"password": password},
+                    headers=headers,
+                )
+                assert login.status == 200
+
+                mock_app.current_context = None
+                status = await client.get("/api/v1/auth/status")
+                assert status.status == 200
+                assert (await status.json())["authenticated"] is True
+
+                headers = await fetch_api_csrf_headers(client)
+                with (
+                    patch(
+                        "meshchatnext.src.backend.rns_startup_recovery.disable_named_interfaces_in_config",
+                        return_value=["TCP Client Interface"],
+                    ) as disable_interfaces,
+                    patch.object(mock_app, "setup_identity"),
+                    patch.object(mock_app, "_mark_network_ready"),
+                    patch.object(mock_app, "_finish_deferred_startup_services"),
+                ):
+                    response = await client.post(
+                        "/api/v1/reticulum/recover",
+                        json={"disable_interfaces": ["TCP Client Interface"]},
+                        headers=headers,
+                    )
+                    assert response.status == 200
+                    disable_interfaces.assert_called_once_with(
+                        mock_app._reticulum_config_file_path(),
+                        ["TCP Client Interface"],
+                    )
+        finally:
+            mock_app.current_context = original_context
+
     @pytest.mark.asyncio
     async def test_recover_returns_503_while_setup_thread_alive(self, temp_dir):
         from meshchatnext.meshchat import ReticulumMeshChat

@@ -181,3 +181,52 @@ port = tcp://192.0.2.1:4242
 
     text = open(config_file, encoding="utf-8").read().lower()
     assert text.count("interface_enabled = false") == 1
+
+
+@pytest.mark.parametrize(
+    "damaged",
+    [
+        b"[reticulum]\n[[broken\n[interfaces]\n",
+        b"[reticulum]\n[[unfinished\n",
+        b"\xff\xfe\xff",
+    ],
+)
+def test_corrupt_config_recovery_keeps_private_original_and_starts_offline(
+    tmp_path,
+    damaged,
+):
+    from RNS.vendor.configobj import ConfigObj
+
+    path = tmp_path / "config"
+    path.write_bytes(damaged)
+    app = ReticulumMeshChat.__new__(ReticulumMeshChat)
+    app.reticulum_config_dir = str(tmp_path)
+    app._ensure_reticulum_config()
+    backups = list(tmp_path.glob("config.corrupt.*"))
+    assert len(backups) == 1
+    assert backups[0].read_bytes() == damaged
+    cfg = ConfigObj(str(path))
+    assert not cfg["interfaces"]
+    assert not cfg["reticulum"].as_bool("share_instance")
+    assert not cfg["reticulum"].as_bool("enable_transport")
+    repaired = path.read_bytes()
+    app._ensure_reticulum_config()
+    assert path.read_bytes() == repaired
+    assert list(tmp_path.glob("config.corrupt.*")) == backups
+
+
+def test_unavailable_config_backup_stops_repair_without_changing_data(
+    tmp_path,
+    monkeypatch,
+):
+    from meshchatnext.src.backend import reticulum_config_guard as guard
+
+    path = tmp_path / "config"
+    damaged = b"[reticulum]\n[[broken\n[interfaces]\n"
+    path.write_bytes(damaged)
+    app = ReticulumMeshChat.__new__(ReticulumMeshChat)
+    app.reticulum_config_dir = str(tmp_path)
+    monkeypatch.setattr(guard, "backup_reticulum_config_file", lambda _: None)
+    with pytest.raises(OSError, match="backup"):
+        app._ensure_reticulum_config()
+    assert path.read_bytes() == damaged

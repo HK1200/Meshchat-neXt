@@ -51,4 +51,13 @@ describe("ElectronUtils screen security edge cases", () => {
         await expect(ElectronUtils.getScreenSecuritySettings()).resolves.toBeNull();
         await expect(ElectronUtils.setScreenSecurityEnabled(true)).resolves.toBeNull();
     });
+
+    it("reveals directories without asking the OS to execute them", async () => {
+        const showPathInFolder = vi.fn(async () => undefined);
+        window.electron = { showPathInFolder };
+
+        await expect(ElectronUtils.openDirectoryOrCopy("/downloads/Meshchat neXt")).resolves.toBe(true);
+        expect(showPathInFolder).toHaveBeenCalledWith("/downloads/Meshchat neXt");
+        expect(window.electron.openPath).toBeUndefined();
+    });
 });

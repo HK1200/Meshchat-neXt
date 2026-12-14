@@ -288,7 +288,7 @@ import {
 import {
     renderNomadPageByPath,
     isolateNomadLinksInHtml,
-    stripDomClobberingAttributes,
+    sanitizeNomadMainDocumentHtml,
 } from "../../js/NomadPageRenderer.js";
 import { handleRichHtmlLinkClick } from "../../js/NomadRichHtmlLinks.js";
 import DialogUtils from "../../js/DialogUtils";
@@ -851,7 +851,7 @@ export default {
                 if (dest) {
                     out = isolateNomadLinksInHtml(out, dest);
                 }
-                return stripDomClobberingAttributes(out);
+                return sanitizeNomadMainDocumentHtml(out);
             }
             if (!hasKnownExt) {
                 // Treat extensionless Nomad pages as Micron (common for index paths).
@@ -859,11 +859,11 @@ export default {
                 if (dest) {
                     out = isolateNomadLinksInHtml(out, dest);
                 }
-                return stripDomClobberingAttributes(out);
+                return sanitizeNomadMainDocumentHtml(out);
             }
-            // Remote markup rendered into the main document must not carry
-            // id/name attributes that could clobber window globals.
-            return stripDomClobberingAttributes(
+            // Archive cards and the full viewer both render into the privileged
+            // document, so remove document-global CSS at their shared boundary.
+            return sanitizeNomadMainDocumentHtml(
                 renderNomadPageByPath(pathPart, content, {}, MicronParser, {
                     ...this.nomadRenderOptions,
                     nomadDestinationHash: dest || this.nomadRenderOptions.nomadDestinationHash,

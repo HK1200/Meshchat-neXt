@@ -3,6 +3,7 @@
 import io
 
 import pytest
+from rns_filesync.paths import PathJailError
 
 from rns_filesync import protocol
 from rns_filesync.constants import BLOCK_SIZE
@@ -87,6 +88,90 @@ def test_commit_full_and_verify(tmp_path):
         expected_hash=digest,
     )
     assert (root / "out.bin").read_bytes() == data
+
+
+def test_commit_stream_is_bounded_and_preserves_small_files(tmp_path):
+    import hashlib
+
+    root = tmp_path / "sync"
+    root.mkdir()
+    data = b"small payload"
+    digest = hashlib.sha256(data).hexdigest()
+    commit_received_file(
+        str(root),
+        "small.bin",
+        mode="full",
+        resource_data=io.BytesIO(data),
+        expected_hash=digest,
+        expected_size=len(data),
+        max_size=len(data),
+    )
+    assert (root / "small.bin").read_bytes() == data
+
+    with pytest.raises(ValueError, match="maximum file size"):
+        commit_received_file(
+            str(root),
+            "large.bin",
+            mode="full",
+            resource_data=io.BytesIO(b"1234"),
+            expected_hash=hashlib.sha256(b"1234").hexdigest(),
+            max_size=3,
+        )
+    assert not (root / "large.bin").exists()
+
+
+def test_commit_rejects_forged_full_size_metadata(tmp_path):
+    import hashlib
+
+    root = tmp_path / "sync"
+    root.mkdir()
+    data = b"payload"
+    with pytest.raises(ValueError, match="does not match metadata"):
+        commit_received_file(
+            str(root),
+            "mismatch.bin",
+            mode="full",
+            resource_data=io.BytesIO(data),
+            expected_hash=hashlib.sha256(data).hexdigest(),
+            expected_size=len(data) - 1,
+            max_size=len(data),
+        )
+    assert not (root / "mismatch.bin").exists()
+
+
+def test_delta_commit_rejects_blocks_beyond_file_limit(tmp_path):
+    root = tmp_path / "sync"
+    root.mkdir()
+    write_bytes_atomic(str(root), "delta.bin", b"1234")
+    with pytest.raises(PathJailError, match="maximum file size"):
+        apply_delta_blocks(
+            str(root),
+            "delta.bin",
+            [1],
+            io.BytesIO(b"5678"),
+            expected_size=4,
+            block_size=4,
+            max_size=4,
+        )
+
+
+def test_delta_commit_rejects_excess_payload_data(tmp_path):
+    import hashlib
+
+    root = tmp_path / "sync"
+    root.mkdir()
+    data = b"x" * (BLOCK_SIZE + 1)
+    with pytest.raises(ValueError, match="excess data"):
+        commit_received_file(
+            str(root),
+            "delta.bin",
+            mode="delta",
+            resource_data=io.BytesIO(data),
+            block_nums=[0],
+            expected_hash=hashlib.sha256(data).hexdigest(),
+            expected_size=len(data),
+            max_size=len(data),
+        )
 
 
 def os_close_write(fd, path, data):

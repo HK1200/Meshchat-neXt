@@ -45,10 +45,12 @@ This document is the reviewable artifact behind the controls referenced in
 - Repudiation: plugin install/enable/disable recorded in app logs.
 - Information disclosure: storage is namespaced per plugin
   (`storage: isolated`); `debugLog.read` returns redacted logs only.
-- DoS: frontend runs in a Worker with a JSON uiDescriptor (no arbitrary
-  DOM); backend Python plugins run with declared capabilities only.
+- DoS: frontend runs in an opaque-origin Worker with a JSON uiDescriptor
+  (no arbitrary DOM); backend Python plugins run with declared capabilities only.
 - Elevation: `permissions.managers` allowlist maps to `KNOWN_MANAGERS`;
-  unknown capabilities fail closed. `network: none` blocks fetch entirely.
+  unknown capabilities fail closed. Frontend CSP uses `connect-src 'none'`,
+  forcing application operations through the broker; `network: none` keeps
+  backend host network access denied.
   `ui: sandboxed-html` is the only escape hatch and is itself a grant.
 
 ### 3. LXMF / RNS ingress

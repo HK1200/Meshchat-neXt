@@ -6,6 +6,9 @@ const authI18n = {
     "auth.setup_title": "Initial Setup",
     "auth.login_title": "Authentication Required",
     "auth.setup_subtitle": "Set an admin password to secure your Meshchat neXt instance",
+    "auth.setup_token_label": "Setup token",
+    "auth.setup_token_placeholder": "Enter the token shown by the server",
+    "auth.setup_token_help": "Remote setup requires the single-use token printed in the server console.",
     "auth.login_subtitle": "Please enter your password to continue",
     "auth.password_label": "Password",
     "auth.password_placeholder": "Enter password",
@@ -206,6 +209,33 @@ describe("AuthPage.vue", () => {
 
         expect(axiosMock.post).toHaveBeenCalledWith("/api/v1/auth/setup", {
             password: "password123",
+        });
+    });
+
+    it("submits the console token when remote setup requires it", async () => {
+        axiosMock.get.mockResolvedValueOnce({
+            data: {
+                auth_enabled: true,
+                authenticated: false,
+                password_set: false,
+                setup_token_required: true,
+            },
+        });
+
+        const wrapper = mountAuthPage();
+        await wrapper.vm.$nextTick();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+
+        expect(wrapper.find("#setupToken").exists()).toBe(true);
+        wrapper.vm.setupToken = "console-token";
+        wrapper.vm.password = "password123";
+        wrapper.vm.confirmPassword = "password123";
+        await wrapper.vm.handleSubmit();
+        await wrapper.vm.$nextTick();
+
+        expect(axiosMock.post).toHaveBeenCalledWith("/api/v1/auth/setup", {
+            password: "password123",
+            setup_token: "console-token",
         });
     });
 

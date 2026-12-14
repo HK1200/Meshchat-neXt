@@ -17,7 +17,7 @@
         "build-backend": "node scripts/build-backend.js",
         "build-docs": "python3 scripts/build/fetch_reticulum_manual.py",
         "build-docs:rns": "python3 scripts/build/fetch_reticulum_manual.py --force",
-        "build-repository-wheels": "python3 scripts/build/fetch_repository_wheels.py",
+        "build-repository-wheels": "python3 scripts/build/fetch_repository_wheels.py --build-local",
         "version:sync": "node scripts/sync_version.js",
         "deps:sync": "python3 scripts/sync_deps.py",
         "build-meta:bake": "node scripts/bake_build_meta.js",

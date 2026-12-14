@@ -28,8 +28,14 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import subprocess
 import sys
+import tempfile
+import tomllib
+import zipfile
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_DEST = (
     Path(__file__).resolve().parent.parent.parent
@@ -44,10 +50,64 @@ def _is_truthy(value: str | None) -> bool:
     return value is not None and value.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _build_local(root: Path, output: Path) -> Path:
+    """Build this checkout with the exact setuptools wheel pinned by uv.lock."""
+    lock = tomllib.loads((root / "uv.lock").read_text(encoding="utf8"))
+    (backend,) = (pkg for pkg in lock["package"] if pkg["name"] == "setuptools")
+    (wheel,) = backend["wheels"]
+    requirements = output / "backend.txt"
+    requirements.write_text(
+        f"setuptools=={backend['version']} --hash={wheel['hash']}\n",
+        encoding="ascii",
+    )
+    target = output / "backend"
+    subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-m",
+            "pip",
+            "--isolated",
+            "install",
+            "--require-hashes",
+            "--no-deps",
+            "--only-binary=:all:",
+            "--target",
+            str(target),
+            "-r",
+            str(requirements),
+        ],
+        check=True,
+        cwd=root,
+    )
+    subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            "import sys; sys.path.insert(0,sys.argv[1]); "
+            "from setuptools.build_meta import build_wheel; build_wheel(sys.argv[2])",
+            str(target),
+            str(output),
+        ],
+        check=True,
+        cwd=root,
+    )
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf8"))
+    result = output / f"meshchat_next-{project['project']['version']}-py3-none-any.whl"
+    with zipfile.ZipFile(result) as built:
+        if (
+            built.testzip() is not None
+            or "meshchatnext/meshchat.py" not in built.namelist()
+        ):
+            raise ValueError("Invalid project wheel")
+    return result
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if _is_truthy(os.environ.get("MESHCHATNEXT_SKIP_REPOSITORY_WHEELS_FETCH")):
-        logging.info(
+        logger.info(
             "Skipping repository wheels fetch (MESHCHATNEXT_SKIP_REPOSITORY_WHEELS_FETCH)."
         )
         return 0
@@ -64,16 +124,17 @@ def main(argv: list[str] | None = None) -> int:
         default=DEFAULT_DEST,
         help=f"Output directory (default: {DEFAULT_DEST})",
     )
+    parser.add_argument("--build-local", action="store_true")
     args = parser.parse_args(argv)
     dest: Path = args.dest.resolve()
 
     if _is_truthy(os.environ.get("MESHCHATNEXT_OFFLINE_BUILD")):
         if dest.is_dir() and any(dest.glob("*.whl")):
-            logging.info(
+            logger.info(
                 "MESHCHATNEXT_OFFLINE_BUILD=1 and repository bundled wheels already present; skipping fetch."
             )
             return 0
-        logging.error(
+        logger.error(
             "MESHCHATNEXT_OFFLINE_BUILD=1 but repository bundled wheels are missing at %s",
             dest,
         )
@@ -88,25 +149,25 @@ def main(argv: list[str] | None = None) -> int:
         try:
             old.unlink()
         except OSError as e:
-            logging.warning("Could not remove %s: %s", old, e)
+            logger.warning("Could not remove %s: %s", old, e)
 
-    result = download_bundled_wheels_to_directory(dest)
+    with tempfile.TemporaryDirectory() as stage:
+        local = _build_local(repo_root, Path(stage)) if args.build_local else None
+        result = download_bundled_wheels_to_directory(dest, local_wheel=local)
     failed = result.get("failed") or {}
     ok = result.get("downloaded") or []
     if failed:
         for pkg, msg in failed.items():
-            logging.error("%s: %s", pkg, msg[:500])
+            logger.error("%s: %s", pkg, msg[:500])
     if ok:
-        logging.info("Repository wheels OK: %s", ", ".join(ok))
-    if not ok and failed:
-        return 1
+        logger.info("Repository wheels OK: %s", ", ".join(ok))
     if failed:
-        logging.warning(
-            "Repository wheels partial success (%d ok, %d failed).",
+        logger.error(
+            "Repository wheels fetch failed (%d ok, %d failed); refusing a partial mirror.",
             len(ok),
             len(failed),
         )
-        return 0
+        return 1
     return 0
 
 

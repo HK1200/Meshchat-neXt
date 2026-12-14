@@ -173,6 +173,46 @@ describe("ArchivesPage.vue", () => {
         expect(html.toLowerCase()).not.toContain("<script");
     });
 
+    it("removes archive styles from cards and full views while preserving links", () => {
+        const wrapper = mountPage();
+        const destinationHash = "aa".repeat(16);
+        const attack =
+            '<style>*{display:none!important}</style><p style="color:red">' +
+            '<a href="/page/next.html">Archived link</a></p>';
+        const archive = {
+            id: 10,
+            hash: "abcdef34",
+            page_path: "/page/index.html",
+            preview: attack,
+            content: attack,
+            destination_hash: destinationHash,
+        };
+
+        for (const html of [wrapper.vm.cardPreviewHtml(archive), wrapper.vm.renderFullContent(archive)]) {
+            expect(html.toLowerCase()).not.toContain("<style");
+            expect(html).not.toContain("display:none");
+            expect(html).toContain("Archived link");
+            expect(html).toContain(`data-nomadnet-url="${destinationHash}:/page/next.html"`);
+            expect(html).toContain('style="color:red"');
+        }
+    });
+
+    it("removes style elements embedded in archived Markdown", () => {
+        const wrapper = mountPage();
+        const html = wrapper.vm.renderFullContent({
+            id: 11,
+            hash: "abcdef56",
+            page_path: "/page/readme.md",
+            content: "<style>body,.app{visibility:hidden!important}</style>\n\n# Visible archive",
+            destination_hash: "bb".repeat(16),
+        });
+
+        expect(html.toLowerCase()).not.toContain("<style");
+        expect(html).not.toContain("visibility:hidden");
+        expect(html).toContain("Visible archive");
+        expect(html).toContain("<h1");
+    });
+
     it("downloadTextAsFile creates a blob URL and revokes it after DownloadUtils delay", async () => {
         vi.useFakeTimers();
         try {

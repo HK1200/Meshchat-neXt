@@ -4,6 +4,7 @@ import {
     renderNomadHtmlPage,
     renderNomadMarkdown,
     rewriteCssBodyHtmlSelectors,
+    sanitizeNomadMainDocumentHtml,
     sanitizeNomadHtmlFragment,
     stripExternalFromCss,
     stripOverlayFromCss,
@@ -256,4 +257,26 @@ describe("NomadPageRenderer fragment and markdown sanitization", () => {
             assertNoDangerousHtmlPatterns(mdHtml);
         }
     }, 30_000);
+});
+
+describe("NomadPageRenderer main-document sanitization", () => {
+    it("removes document-wide CSS while preserving local formatting and navigation", () => {
+        const html = sanitizeNomadMainDocumentHtml(
+            '<style>*{display:none!important}</style><svg><style>body{opacity:0}</style></svg>' +
+                '<div id="fetch" name="open" class="archive" style="color:red">' +
+                '<a href="#" data-nomadnet-url="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:/page/next.mu">Archive</a>' +
+                '<input type="text" value="Draft"></div>'
+        );
+
+        expect(html.toLowerCase()).not.toContain("<style");
+        expect(html).not.toContain("display:none");
+        expect(html).not.toContain("opacity:0");
+        expect(html).not.toMatch(/\s(?:id|name)=/i);
+        expect(html).toContain('class="archive"');
+        expect(html).toContain('style="color:red"');
+        expect(html).toContain('data-nomadnet-url="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:/page/next.mu"');
+        expect(html).toContain("Archive");
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        expect(doc.querySelector('input[type="text"]')?.getAttribute("value")).toBe("Draft");
+    });
 });

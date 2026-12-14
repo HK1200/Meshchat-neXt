@@ -172,6 +172,45 @@ def test_upload_zip_extracts_and_switches_version(docs_manager):
         assert "uploaded" in fh.read()
 
 
+def test_upload_zip_accepts_flat_root_layout(docs_manager):
+    payload = _make_docs_zip(
+        files={
+            "reticulum_manual/index.html": "<html>flat</html>",
+            "reticulum_manual/manual/chapter.html": "<html>chapter</html>",
+        },
+    )
+
+    assert docs_manager.upload_zip(payload, "flat-layout") is True
+    version_dir = os.path.join(docs_manager.versions_dir, "flat-layout")
+    assert os.path.isfile(os.path.join(version_dir, "index.html"))
+    assert os.path.isfile(os.path.join(version_dir, "manual", "chapter.html"))
+
+
+def test_upload_zip_rejects_unsafe_member_without_replacing_version(docs_manager):
+    original = _make_docs_zip(
+        files={"reticulum_website-main/docs/index.html": "<html>original</html>"},
+    )
+    assert docs_manager.upload_zip(original, "preserved") is True
+
+    malicious = _make_docs_zip(
+        files={
+            "../ignored": "unsafe",
+            "safe/index.html": "<html>replacement</html>",
+        },
+    )
+
+    assert docs_manager.upload_zip(malicious, "preserved") is False
+    assert "unsafe paths" in docs_manager.last_error
+    version_dir = os.path.join(docs_manager.versions_dir, "preserved")
+    with open(os.path.join(version_dir, "index.html")) as fh:
+        assert "original" in fh.read()
+    assert not os.path.exists(os.path.join(version_dir, "versions"))
+    assert not any(
+        name.startswith((".docs-upload-", ".docs-import-"))
+        for name in os.listdir(docs_manager.docs_base_dir)
+    )
+
+
 def test_clear_reticulum_docs_does_not_touch_bundled(tmp_path):
     public_dir = tmp_path / "public"
     public_dir.mkdir()

@@ -175,6 +175,48 @@ describe("ConversationViewer.vue", () => {
         wrapper.unmount();
     });
 
+    it("leaves a queued reply unread when Android pauses before the microtask runs", async () => {
+        const wrapper = mountConversationViewer();
+        await flushPromises();
+        const conversation = { destination_hash: "a".repeat(32), is_unread: true };
+        const resumed = vi.fn().mockReturnValue(true);
+        vi.stubGlobal("MeshchatNextAndroid", { isConversationUiForeground: resumed });
+        try {
+            axiosMock.post.mockClear();
+            NotificationUtils.clearMessageNotifications.mockClear();
+            wrapper.vm._scheduleMarkSelectedPeerRead(conversation);
+            resumed.mockReturnValue(false);
+            await flushPromises();
+            expect(axiosMock.post).not.toHaveBeenCalled();
+            expect(conversation.is_unread).toBe(true);
+            expect(NotificationUtils.clearMessageNotifications).not.toHaveBeenCalled();
+            resumed.mockReturnValue(true);
+            await wrapper.vm.markConversationAsRead(conversation);
+            expect(conversation.is_unread).toBe(false);
+            expect(NotificationUtils.clearMessageNotifications).toHaveBeenCalledWith(conversation.destination_hash);
+        } finally {
+            vi.unstubAllGlobals();
+            wrapper.unmount();
+        }
+    });
+
+    it("does not cancel a new alert if the activity pauses while a read request is in flight", async () => {
+        const wrapper = mountConversationViewer();
+        await flushPromises();
+        const resumed = vi.fn().mockReturnValue(true);
+        vi.stubGlobal("MeshchatNextAndroid", { isConversationUiForeground: resumed });
+        try {
+            NotificationUtils.clearMessageNotifications.mockClear();
+            const pending = wrapper.vm.markConversationAsRead({ destination_hash: "b".repeat(32), is_unread: true });
+            resumed.mockReturnValue(false);
+            await pending;
+            expect(NotificationUtils.clearMessageNotifications).not.toHaveBeenCalled();
+        } finally {
+            vi.unstubAllGlobals();
+            wrapper.unmount();
+        }
+    });
+
     it("markConversationAsRead skips server call and reload when conversation is already read", async () => {
         const wrapper = mountConversationViewer();
         await flushPromises();

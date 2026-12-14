@@ -31,11 +31,15 @@ Announce records store signal metadata and parsed app data for display names and
 
 ## Web UI authentication
 
-Optional HTTP basic authentication is enabled with --auth or MESHCHAT_AUTH=true. Sessions use encrypted cookies. Mutating API requests require CSRF tokens.
+Use `--auth` or `MESHCHAT_AUTH=true` on every launch to require sign-in. Sessions use encrypted cookies. Mutating API requests require CSRF tokens.
+
+When upgrading from v0.1.44, keep the server bound to loopback until you verify sign-in. That version could ignore the startup option after loading a profile. Open a private browser window and confirm it prompts for sign-in before showing private data. Repeat after restarting. Check the saved authentication setting on each profile.
+
+For unattended first setup, supply `MESHCHAT_AUTH_PASSWORD` through a private environment variable. This seeds a password only when none exists. Remove the variable after setup and keep authentication enabled. For remote interactive setup, use the single-use token printed on the server console. Keep tokens and passwords out of screenshots, logs you share and support requests.
 
 Access attempts are logged. Repeated failures can trigger lockout when auth is enabled.
 
-Reset a forgotten password with --reset-password or MESHCHAT_RESET_PASSWORD=true, then set a new password in the UI.
+Reset a forgotten password with --reset-password or MESHCHAT_RESET_PASSWORD=true, then use the single-use console token to set a new password when the UI is remotely reachable.
 
 ### Single sign-on (OIDC)
 
@@ -48,6 +52,8 @@ Required provider settings:
 - Issuer URL: the provider issuer, for example https://idp.example.com/application/o/meshchatnext/ (Authentik) or https://idp.example.com/realms/master (Keycloak). Pasting a full discovery URL ending in /.well-known/openid-configuration also works.
 - Client ID and, for confidential clients, client secret.
 - Redirect URI: https://<your-meshchatnext-host>/api/v1/auth/oidc/callback, registered exactly as shown in the settings page.
+
+The issuer and every provider endpoint must use HTTPS. For local development only, `MESHCHAT_OIDC_ALLOW_INSECURE_HTTP=1` permits HTTP endpoints whose hosts are literal loopback IP addresses such as `127.0.0.1` or `[::1]`; hostnames and non-loopback addresses remain rejected. An HTTPS issuer cannot downgrade its endpoints to HTTP, and server-side discovery, token, and JWKS redirects are not followed.
 
 Provider notes:
 

@@ -378,6 +378,7 @@ import DownloadUtils from "../../js/DownloadUtils";
 import GlobalEmitter from "../../js/GlobalEmitter";
 import ToastUtils from "../../js/ToastUtils";
 import NotificationUtils from "../../js/NotificationUtils";
+import { canReadConversation } from "../../js/conversationVisibility";
 import { setOpenDestinationHashes } from "../../js/activeConversationStore.js";
 import {
     attachStreamToVideo,
@@ -1527,7 +1528,7 @@ export default {
             }
         },
         dismissUnreadForOpenDestination(destinationHash) {
-            if (this.meshcorePeer) return;
+            if (this.meshcorePeer || !canReadConversation()) return;
             const normalized = Utils.normalizeMeshchatHashHex(destinationHash || "");
             if (!normalized) {
                 return;
@@ -1555,7 +1556,7 @@ export default {
             Promise.resolve(window.api.post(apiPath(`/lxmf/conversations/${normalized}/mark-as-read`)))
                 .then(() => {
                     GlobalEmitter.emit(EMITTER_EVENTS.NOTIFICATIONS_CHANGED);
-                    NotificationUtils.clearMessageNotifications(normalized);
+                    if (canReadConversation()) NotificationUtils.clearMessageNotifications(normalized);
                     if (wasUnread && useUnreadStore().unreadConversationsCount > 0) {
                         useUnreadStore().unreadConversationsCount -= 1;
                     }

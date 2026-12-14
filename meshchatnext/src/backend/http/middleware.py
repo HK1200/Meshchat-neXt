@@ -10,6 +10,8 @@ csrf, ip_allowlist, demo_mode.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import re
 from urllib.parse import urlparse
@@ -39,6 +41,10 @@ from meshchatnext.src.backend.http.errors import (
 from meshchatnext.src.backend.http.uploads import JsonBodyError, PayloadTooLargeError
 from meshchatnext.src.backend.ip_allowlist import client_ip_allowed
 from meshchatnext.src.backend.privacy_mode import privacy_mode_enabled
+from meshchatnext.src.backend.startup_recovery_auth import (
+    load_startup_auth_state,
+    startup_session_is_authorized,
+)
 from meshchatnext.src.env_utils import env_bool
 from meshchatnext.src.path_utils import request_client_ip
 
@@ -228,6 +234,55 @@ def create_auth_middleware(app):
     async def auth_middleware(request, handler):
         path = request.path
 
+        # Android loopback is shared by every installed app, so protect the
+        # complete listener before status, CSRF, static, or auth exemptions.
+        android_api_token = getattr(app, "android_api_token", None)
+        if isinstance(android_api_token, str) and android_api_token:
+            if path == "/.well-known/meshchat-android-auth":
+                nonce = request.query.get("nonce", "")
+                if request.method != "GET" or not re.fullmatch(
+                    r"[A-Za-z0-9_-]{43}",
+                    nonce,
+                ):
+                    return http_bad_request("Invalid Android authorization nonce")
+                proof = hmac.new(
+                    android_api_token.encode("ascii"),
+                    nonce.encode("ascii"),
+                    hashlib.sha256,
+                ).hexdigest()
+                pin = getattr(app, "shell_tls_pin", None)
+                if not isinstance(pin, str):
+                    return http_bad_request("Local TLS identity unavailable")
+                bound_proof = hmac.digest(
+                    android_api_token.encode("ascii"),
+                    f"{nonce}:{pin}".encode("ascii"),
+                    "sha256",
+                ).hex()
+                return web.json_response(
+                    {"proof": proof, "tls_proof": bound_proof},
+                    headers={"Cache-Control": "no-store"},
+                )
+            supplied_tokens = (
+                request.headers.get("X-Meshchat-Android-Token"),
+                request.cookies.get("__Host-meshchat_android_token"),
+            )
+            if not any(
+                isinstance(token, str)
+                and token.isascii()
+                and hmac.compare_digest(token, android_api_token)
+                for token in supplied_tokens
+            ):
+                if path.startswith("/api/"):
+                    return http_unauthorized(
+                        "Android app authorization required",
+                        code="android_app_auth_required",
+                    )
+                return web.Response(
+                    text="Android app authorization required",
+                    status=401,
+                    headers={"Content-Type": "text/plain"},
+                )
+
         # Health check for startup probes (Electron loading page, monitors).
         if path == API_V1_PREFIX + "/status":
             return await handler(request)
@@ -270,14 +325,22 @@ def create_auth_middleware(app):
             ):
                 return await handler(request)
 
-        # Recovery endpoints exist precisely for the failed-context state, so
-        # they must be reachable while the context is down.
-        recover_paths = (
-            API_V1_PREFIX + "/reticulum/recover",
-            API_V1_PREFIX + "/status",
-        )
+        # Recovery exists precisely for the failed-context state, but configured
+        # authentication must still guard its persistent configuration changes.
+        recover_path = API_V1_PREFIX + "/reticulum/recover"
         if not app.current_context or not app.current_context.running:
-            if path in recover_paths:
+            if path == recover_path:
+                auth_state = load_startup_auth_state(app)
+                if not auth_state.available:
+                    return http_unavailable(
+                        "Recovery authentication is unavailable",
+                        code="recovery_auth_unavailable",
+                    )
+                if auth_state.enabled and not await startup_session_is_authorized(
+                    request,
+                    auth_state,
+                ):
+                    return http_unauthorized("Authentication required for recovery")
                 return await handler(request)
             return http_unavailable(
                 "Application is initializing or switching identity",

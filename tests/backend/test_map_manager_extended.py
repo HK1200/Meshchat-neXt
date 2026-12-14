@@ -28,6 +28,9 @@ def mock_config():
     config = MagicMock()
     config.map_offline_path.get.return_value = None
     config.map_mbtiles_dir.get.return_value = None
+    config.map_tile_server_url.get.return_value = (
+        "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+    )
     return config
 
 

@@ -279,6 +279,27 @@ export function stripDomClobberingAttributes(html) {
     }
 }
 
+/**
+ * Sanitize remote markup before inserting it into the privileged application
+ * document. Style elements are safe inside the opaque Nomad iframe, but their
+ * selectors are document-global when archive markup is rendered with v-html.
+ * Keep filtered element-local styles while forbidding stylesheet elements and
+ * DOM-clobbering names at this trust boundary.
+ */
+export function sanitizeNomadMainDocumentHtml(html) {
+    if (!html) {
+        return html;
+    }
+    ensureNomadPurifyHooks();
+    const sanitized = DOMPurify.sanitize(html, {
+        FORBID_TAGS: ["style", "link"],
+        FORBID_ATTR: ["id", "name"],
+        ADD_ATTR: ["class", "title", "colspan", "rowspan", "align", "start"],
+        WHOLE_DOCUMENT: false,
+    });
+    return MicronParser.stripOverlayStyles(sanitized);
+}
+
 export function sanitizeNomadHtmlFragment(html) {
     ensureNomadPurifyHooks();
     const sanitized = DOMPurify.sanitize(html, {

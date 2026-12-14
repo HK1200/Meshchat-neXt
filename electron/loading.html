@@ -182,8 +182,8 @@
             const RUNTIME_RECHECK_INTERVAL = 4;
             const MAX_FAILURE_HISTORY = 8;
 
-            let protocolOrder = ["https", "http"];
-            let detectedProtocol = "http";
+            const protocolOrder = ["https"];
+            let detectedProtocol = "https";
             let attemptCount = 0;
             let runtimeProbeAttempt = 0;
             let cachedRuntimeState = null;
@@ -211,14 +211,6 @@
                         cachedCrash = cachedDiagnostics?.crash || null;
                     }
                 } catch (e) {}
-                try {
-                    if (window.electron && typeof window.electron.backendHttpOnly === "function") {
-                        const httpOnly = await window.electron.backendHttpOnly();
-                        if (httpOnly) {
-                            protocolOrder = ["http", "https"];
-                        }
-                    }
-                } catch (e) {}
                 check();
             })();
 
@@ -234,10 +226,10 @@
                 if (btnOpenLogs) {
                     btnOpenLogs.addEventListener("click", async () => {
                         const logsDir = cachedDiagnostics?.paths?.logsDir;
-                        if (!logsDir || !window.electron?.openPath) {
+                        if (!logsDir || !window.electron?.showPathInFolder) {
                             return;
                         }
-                        await window.electron.openPath(logsDir);
+                        await window.electron.showPathInFolder(logsDir);
                     });
                 }
                 if (btnRestartBackend) {
@@ -532,7 +524,6 @@
                     attemptHint.textContent = "Still starting…";
                 }
 
-                // Prefer HTTPS unless the backend was started with --no-https (then HTTP first).
                 for (const protocol of protocolOrder) {
                     const result = await tryOnce(protocol);
                     if (result.ok) {

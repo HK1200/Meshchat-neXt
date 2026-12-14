@@ -75,3 +75,8 @@ def get_trusted_proxy_cidrs(storage_dir: str) -> str:
     return normalize_allowlist_text(
         load_app_security_settings(storage_dir).get("trusted_proxy_cidrs"),
     )
+
+
+def get_websocket_allowed_hosts() -> str:
+    """Explicit public hostnames accepted by WebSocket upgrade guards."""
+    return env_str("MESHCHAT_WEBSOCKET_ALLOWED_HOSTS") or ""

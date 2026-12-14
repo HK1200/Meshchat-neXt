@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -93,6 +93,28 @@ async def test_broadcast_on_main_loop_sends_inline():
         RealAsyncUtils.main_loop = old
 
     assert seen["loop"] is asyncio.get_running_loop()
+
+
+async def test_broadcast_drops_socket_bound_to_prior_identity():
+    app = _bare_app()
+    current = _FakeWs()
+    stale = _FakeWs()
+    current.send_str = AsyncMock()
+    stale.send_str = AsyncMock()
+    stale.close = AsyncMock()
+    app.websocket_clients = [current, stale]
+    app._websocket_session_authorized = AsyncMock(
+        side_effect=lambda client: client is current,
+    )
+
+    await app.websocket_broadcast(
+        json.dumps({"type": "lxmf.delivery", "lxmf_message": {"content": "private"}}),
+    )
+
+    current.send_str.assert_awaited_once()
+    stale.send_str.assert_not_awaited()
+    stale.close.assert_awaited_once()
+    assert stale not in app.websocket_clients
 
 
 class _ExplodingLock:

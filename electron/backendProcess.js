@@ -37,6 +37,7 @@ function createBackendProcessManager(deps) {
         spawn: spawnFn = defaultSpawn,
     } = deps;
 
+    const backendTrust = deps.backendTrust ?? require("./backendTrust").createBackendTrust();
     let childProcess = null;
     let maintenanceProcess = null;
     let runtimeState = createInitialRuntimeState();
@@ -215,6 +216,7 @@ function createBackendProcessManager(deps) {
             ...process.env,
             MESHCHAT_APPCONTAINER_CONTROL_STDIN: shouldUseAppContainerLauncher() ? "1" : "0",
             MESHCHAT_LOG_DIR: logsDir,
+            MESHCHAT_NO_HTTPS: "0",
             MESHCHAT_STORAGE_DIR: storageDir(),
             MESHCHAT_RETICULUM_CONFIG_DIR: reticulumConfigDir(),
         };
@@ -302,10 +304,12 @@ function createBackendProcessManager(deps) {
             log("Starting Windows backend via AppContainer launcher.");
         }
 
-        const proc = spawnFn(exePath, buildSpawnArgs(), {
-            env: buildSpawnEnv(),
-            windowsHide: true,
-        });
+        const start = (key) =>
+            spawnFn(exePath, buildSpawnArgs(), {
+                env: { ...buildSpawnEnv(), MESHCHAT_DESKTOP_PIN_KEY: key },
+                windowsHide: true,
+            });
+        const proc = backendTrust.launch(start);
         // A spawn failure (ENOENT, EACCES) arrives as an async "error" event.
         // Without a listener attached before the pid check it would surface as
         // an uncaughtException in the main process.
@@ -415,7 +419,8 @@ function createBackendProcessManager(deps) {
         if (!hasArgvFlag(userProvidedArguments, "--storage-dir")) {
             requiredArguments.push("--storage-dir", storageDir());
         }
-        return [...requiredArguments, ...userProvidedArguments, ...extraArgs];
+        const shellArgs = userProvidedArguments.filter((arg) => arg !== "--no-https");
+        return [...requiredArguments, ...shellArgs, ...extraArgs];
     }
 
     async function runMaintenanceTask(extraArgs) {
