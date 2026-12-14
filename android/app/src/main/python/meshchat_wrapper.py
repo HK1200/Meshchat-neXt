@@ -400,8 +400,9 @@ def start_server(
             "127.0.0.1",
             "--port",
             str(port),
-            "--android-api-token",
-            api_token,
+            # A valid URL-safe value may begin with a dash. Keep it attached
+            # so argparse never interprets it as a separate option.
+            f"--android-api-token={api_token}",
         ]
         if storage_dir:
             sys.argv.extend(["--storage-dir", storage_dir])
