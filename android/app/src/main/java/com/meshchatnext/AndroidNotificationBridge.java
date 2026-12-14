@@ -134,6 +134,10 @@ public final class AndroidNotificationBridge {
         conversationUiForeground = foreground;
     }
 
+    static boolean isConversationUiForeground() {
+        return conversationUiForeground;
+    }
+
     public static boolean isMeshCoreConversationOpen(String key) {
         return isOpenConversationHash(key);
     }
@@ -218,6 +222,8 @@ public final class AndroidNotificationBridge {
                 if (nm == null) {
                     return;
                 }
+                // A read acknowledgement can finish after the user presses Home.
+                if (isReticulumMessageDestination(destinationHash) && !isConversationUiForeground()) return;
                 int id = messageNotificationId(null, destinationHash);
                 try {
                     nm.cancel(id);

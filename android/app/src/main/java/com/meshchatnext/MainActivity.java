@@ -2818,6 +2818,11 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public boolean isConversationUiForeground() {
+            return AndroidNotificationBridge.isConversationUiForeground();
+        }
+
+        @JavascriptInterface
         public void cancelMessageNotifications(String destinationHash) {
             AndroidNotificationBridge.cancelMessageNotifications(destinationHash);
         }

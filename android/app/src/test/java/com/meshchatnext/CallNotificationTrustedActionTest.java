@@ -41,9 +41,11 @@ public class CallNotificationTrustedActionTest {
     public void openConversationsDoNotSuppressAlertsAfterBackgrounding() {
         AndroidNotificationBridge.setOpenConversationHashes("meshcore-example,rns-peer");
         AndroidNotificationBridge.setConversationUiForeground(true);
+        Assert.assertTrue(AndroidNotificationBridge.isConversationUiForeground());
         Assert.assertTrue(AndroidNotificationBridge.isMeshCoreConversationOpen("meshcore-example"));
         Assert.assertTrue(AndroidNotificationBridge.isOpenConversationHash("rns-peer"));
         AndroidNotificationBridge.setConversationUiForeground(false);
+        Assert.assertFalse(AndroidNotificationBridge.isConversationUiForeground());
         Assert.assertFalse(AndroidNotificationBridge.isMeshCoreConversationOpen("meshcore-example"));
         Assert.assertFalse(AndroidNotificationBridge.isOpenConversationHash("rns-peer"));
     }
