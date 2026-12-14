@@ -1,6 +1,15 @@
 # Meshchat neXt changelog
 
-## 0.1.45
+## 0.1.46
+
+- Transfer files in multiple segments between approved File Sync peers. Check the requested file and its contents before replacing the local copy.
+- Keep delivery options open when you hold Send on Android. A regular tap still sends the message.
+- Fix an Android startup failure that could persist across restarts on some devices. Existing sign-in settings stay in place.
+- Include the sign-in, startup recovery and background reply fixes from the unpublished 0.1.45 candidate.
+
+The iOS preview has not been tested on a physical iPhone. Calls and message delivery while the app is fully suspended remain unverified.
+
+## 0.1.45 (unpublished candidate)
 
 - Keep sign-in enabled across desktop restarts. Verify the local service before opening a saved identity.
 - Preserve a damaged Reticulum configuration and start offline so you can repair it without losing your settings.
