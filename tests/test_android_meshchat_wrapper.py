@@ -45,6 +45,37 @@ def test_start_server_fails_closed_without_android_capability():
         meshchat_wrapper.start_server(8000, None)
 
 
+def test_android_startup_preserves_urlsafe_token_prefixes(monkeypatch):
+    import argparse
+
+    import meshchat_wrapper
+    import pytest
+
+    # Exercise the real backend parser, stopping before any listener starts.
+    class Parsed(BaseException):
+        pass
+
+    parse = argparse.ArgumentParser.parse_args
+
+    def capture(parser, *args, **kwargs):
+        parsed = parse(parser, *args, **kwargs)
+        raise Parsed(parsed)
+
+    importlib.reload(meshchat_wrapper)
+    monkeypatch.setattr(sys, "argv", sys.argv.copy())
+    monkeypatch.setattr(argparse.ArgumentParser, "parse_args", capture)
+    monkeypatch.setattr(
+        meshchat_wrapper, "_wait_for_own_backend_or_free_port", lambda *a, **kw: "free"
+    )
+    for prefix in ("a", "_", "-", "--"):
+        value = prefix + "a" * (43 - len(prefix))
+        with pytest.raises(Parsed) as caught:
+            meshchat_wrapper.start_server(8000, None, api_token=value)
+        parsed = caught.value.args[0]
+        assert parsed.android_api_token == value
+        assert parsed.headless and parsed.host == "127.0.0.1"
+
+
 class _FakeStatusHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/.well-known/meshchat-android-auth?"):

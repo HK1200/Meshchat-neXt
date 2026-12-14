@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import shutil
 import tempfile
 import threading
 import time
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 import RNS
@@ -111,6 +113,9 @@ class FileSyncService:
         self._links: dict[str, Any] = {}
         self._desired_peers: set[str] = set()
         self._incoming: dict[str, float] = {}
+        # A real RNS advertisement carries sizes and segment hashes. File
+        # metadata arrives only after the last segment has been assembled.
+        self._requests: dict[str, tuple[Any, int | None, str | None]] = {}
         self._incoming_ttl_s = 300.0
         self._outgoing: dict[tuple[str, str], float] = {}
         self._resources: dict[tuple[str, str], Any] = {}
@@ -233,6 +238,7 @@ class FileSyncService:
             links = list(self._links.values())
             self._links.clear()
             self._incoming.clear()
+            self._requests.clear()
             self._inbound_resources.clear()
             dest = self.destination
             self.destination = None
@@ -511,6 +517,10 @@ class FileSyncService:
             record = self._inbound_resources.pop(id(link), None)
             if record is not None:
                 self._incoming.pop(record["path"], None)
+            for path, request in list(self._requests.items()):
+                if request[0] is link:
+                    self._incoming.pop(path, None)
+                    self._requests.pop(path, None)
             if peer_id and self._links.get(peer_id) is link:
                 self._links.pop(peer_id, None)
             else:
@@ -624,32 +634,45 @@ class FileSyncService:
                 continue
             action = decide_sync_action(local.get(safe), peer_info)
             if action == "request_full":
-                self._request_file(link, safe)
+                self._request_file(link, safe, peer_info)
             elif action == "request_delta":
-                self._request_delta(link, safe)
+                self._request_delta(link, safe, peer_info)
 
     def _incoming_fresh(self, filepath: str) -> bool:
         ts = self._incoming.get(filepath)
         return ts is not None and time.time() - ts < self._incoming_ttl_s
 
-    def _request_file(self, link, filepath: str) -> None:
+    def _remember_request(self, link, filepath, info):
+        size = digest = None
+        if info is not None:
+            size, digest = info.get("size"), info.get("hash")
+            if type(size) is not int or not 0 <= size <= self.max_incoming_file_bytes:
+                return False
+            if not self._valid_content_hash(digest):
+                return False
         with self._lock:
-            if self._incoming_fresh(filepath):
-                return
+            if self._incoming_fresh(filepath) or any(
+                filepath in active.get("pending", {}) for active in self._inbound_resources.values()
+            ):
+                return False
             self._incoming[filepath] = time.time()
-        self._send(link, protocol.make_file_request(filepath))
+            self._requests[filepath] = (link, size, digest)
+            return True
 
-    def _request_delta(self, link, filepath: str) -> None:
-        with self._lock:
-            if self._incoming_fresh(filepath):
-                return
-            self._incoming[filepath] = time.time()
+    def _request_file(self, link, filepath: str, info=None) -> None:
+        if self._remember_request(link, filepath, info):
+            self._send(link, protocol.make_file_request(filepath))
+
+    def _request_delta(self, link, filepath: str, info=None) -> None:
+        if not self._remember_request(link, filepath, info):
+            return
         try:
             full_path = resolve_under_root(self.sync_directory, filepath)
             local_blocks = hash_blocks(full_path) if os.path.exists(full_path) else []
         except PathJailError:
             with self._lock:
                 self._incoming.pop(filepath, None)
+                self._requests.pop(filepath, None)
             return
         self._send(
             link,
@@ -935,7 +958,7 @@ class FileSyncService:
         with self._lock:
             if link_key in self._inbound_resources:
                 return False
-            if not self._incoming_fresh(record["path"]):
+            if "pending" not in record and not self._incoming_fresh(record["path"]):
                 return False
 
             reservations = list(self._inbound_resources.values())
@@ -998,8 +1021,118 @@ class FileSyncService:
             with contextlib.suppress(OSError):
                 os.unlink(source_name)
 
+    def _reserve_segment(self, advert) -> bool:
+        """Reserve before receiving bytes, then bind the verified metadata at completion."""
+        link = advert.link
+        sender = link.get_remote_identity()
+        if sender is None or not self.permissions.check(sender.hash, "write"):
+            return False
+        size = advert.get_data_size()
+        transfer = advert.get_transfer_size()
+        index, count = advert.i, advert.l
+        first, segment = advert.o, advert.get_hash()
+        if not advert.has_metadata() or any(
+            type(n) is not int for n in (size, transfer, index, count)
+        ):
+            return False
+        if not (
+            1 <= size <= self.max_incoming_file_bytes and 1 <= index <= count <= size
+        ):
+            return False
+        if not 1 <= transfer <= self.max_incoming_file_bytes:
+            return False
+        if not all(isinstance(h, bytes) and len(h) == 32 for h in (first, segment)):
+            return False
+        # RNS encrypts each segment independently (IV, padding, digest and
+        # random prefix). Compression can reduce the total, never raise this cap.
+        limit = size + 128 * count
+        if transfer > limit:
+            return False
+        peer_id = hex_hash(sender.hash)
+        with self._lock:
+            reserved = self._inbound_resources.get(id(link))
+            if reserved is not None:
+                if (
+                    reserved.get("first") != first
+                    or reserved["peer_id"] != peer_id
+                    or reserved["wire_size"] != size
+                    or reserved["count"] != count
+                    or reserved["index"] + 1 != index
+                    or segment in reserved["seen"]
+                    or reserved["transferred"] + transfer > limit
+                ):
+                    return False
+                reserved["transferred"] += transfer
+                reserved["seen"].add(segment)
+                reserved.update(index=index, segment=segment)
+                return True
+            if index != 1 or first != segment:
+                return False
+            pending = {
+                path: request
+                for path, request in self._requests.items()
+                if request[0] is link and self._incoming_fresh(path)
+            }
+            if not pending:
+                return False
+            # Reserve enough for the largest requested output (including deltas)
+            # until the encrypted metadata identifies the specific file.
+            output = max(size if req[1] is None else req[1] for req in pending.values())
+            return self._reserve_inbound_resource(
+                {
+                    "link": link,
+                    "peer_id": peer_id,
+                    "pending": pending,
+                    "path": None,
+                    "size": output,
+                    "reserved_bytes": max(output, size),
+                    "disk_bytes": size + output,
+                    "wire_size": size,
+                    "first": first,
+                    "index": index,
+                    "count": count,
+                    "segment": segment,
+                    "transferred": transfer,
+                    "seen": {segment},
+                }
+            )
+
+    def _completed_metadata(self, resource, reserved):
+        if (
+            resource.original_hash != reserved["first"]
+            or resource.hash != reserved["segment"]
+            or resource.segment_index != reserved["count"]
+            or resource.total_segments != reserved["count"]
+            or resource.total_size != reserved["wire_size"]
+            or reserved["index"] != reserved["count"]
+        ):
+            raise ValueError("resource does not match its reserved segments")
+        details = self._resource_admission(
+            SimpleNamespace(
+                link=resource.link,
+                size=resource.total_size,
+                metadata=resource.metadata,
+            )
+        )
+        path = details["path"]
+        request = reserved["pending"].get(path)
+        with self._lock:
+            if (
+                request is None
+                or self._requests.get(path) is not request
+                or self._inbound_resources.get(id(resource.link)) is not reserved
+                or details["peer_id"] != reserved["peer_id"]
+                or details["size"] > reserved["size"]
+                or (request[1] is not None and request[1] != details["size"])
+                or (request[2] is not None and request[2] != details["hash"])
+            ):
+                raise ValueError("resource does not match the authorized request")
+            reserved.update(details)
+
     def _on_resource_advert(self, advertisement) -> bool:
         try:
+            if hasattr(advertisement, "get_data_size"):
+                return self._reserve_segment(advertisement)
             record = self._resource_admission(advertisement)
             return self._reserve_inbound_resource(record)
         except (AttributeError, OSError, PathJailError, TypeError, ValueError):
@@ -1034,6 +1167,8 @@ class FileSyncService:
         try:
             if resource.status != RNS.Resource.COMPLETE:
                 raise ValueError(f"incoming resource failed status={resource.status}")
+            if "pending" in record:
+                self._completed_metadata(resource, record)
             if not self.permissions.check(record["peer_id"], "write"):
                 raise ValueError("resource sender is no longer allowed to write")
             commit_received_file(
@@ -1063,9 +1198,13 @@ class FileSyncService:
             )
         finally:
             with self._lock:
-                self._incoming.pop(record["path"], None)
+                if self._inbound_resources.get(id(resource.link)) is record:
+                    path = record["path"]
+                    if "pending" not in record or self._requests.get(path) is record["pending"].get(path):
+                        self._incoming.pop(path, None)
+                        self._requests.pop(path, None)
+                    self._release_inbound_resource(resource.link)
             self._discard_resource_data(resource)
-            self._release_inbound_resource(resource.link)
 
     def _handle_empty_file(self, data: dict, link) -> None:
         filepath = data.get("path")
@@ -1076,14 +1215,20 @@ class FileSyncService:
             return
         try:
             safe = normalize_relpath(str(filepath))
-            create_empty_file(self.sync_directory, safe)
-            full = resolve_under_root(self.sync_directory, safe)
-            actual = hash_file(full)
-            if expected_hash and actual != expected_hash:
-                with contextlib.suppress(OSError):
-                    os.remove(full)
-                RNS.log(f"Empty file hash mismatch for {safe}", RNS.LOG_WARNING)
-                return
+            empty_hash = hashlib.sha256(b"").hexdigest()
+            with self._lock:
+                request = self._requests.get(safe)
+                if (
+                    request is None or request[0] is not link
+                    or not self._incoming_fresh(safe)
+                    or request[1] not in (None, 0)
+                    or request[2] not in (None, empty_hash)
+                    or expected_hash != empty_hash
+                ):
+                    return
+                create_empty_file(self.sync_directory, safe)
+                self._requests.pop(safe, None)
+                self._incoming.pop(safe, None)
             info = self.inventory.update_from_path(safe)
             self.inventory.save()
             self._emit(self.on_file_updated, {"path": safe, "info": info})
@@ -1105,13 +1250,13 @@ class FileSyncService:
         local = self.inventory.get(safe)
         action = decide_sync_action(local, peer_info)
         if action == "request_full":
-            self._request_file(link, safe)
+            self._request_file(link, safe, peer_info)
         elif action == "request_delta":
             full = os.path.join(self.sync_directory, safe)
             if os.path.exists(full):
-                self._request_delta(link, safe)
+                self._request_delta(link, safe, peer_info)
             else:
-                self._request_file(link, safe)
+                self._request_file(link, safe, peer_info)
 
     def _handle_file_deletion(self, data: dict, link) -> None:
         filepath = data.get("path")
