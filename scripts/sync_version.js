@@ -10,7 +10,7 @@
  * packaging/arch/PKGBUILD pkgver / printf fallback,
  * then runs scripts/bake_build_meta.js (git commit / channel overlay).
  *
- * Docs and issue templates do not carry the version. Changelog entries stay handwritten.
+ * The generated user guide and its in-app copy use the release display version. Changelog entries stay handwritten.
  *
  * __version__ lives in meshchatnext/__init__.py so Chaquopy/Android (which may not ship loose .py
  * data files next to bytecode) always has a resolvable version. src/version.py stays for packaging and tools.
@@ -123,6 +123,14 @@ patchFile("packaging/arch/.SRCINFO", (c) =>
 );
 
 patchFile("helm/meshchatnext/Chart.yaml", (c) => c.replace(/^appVersion: "[^"]+"/m, `appVersion: "${version}"`));
+
+// Update only the generated guide here. The full docs sync also prunes unrelated files.
+require("./export-field-guide.cjs");
+const guide = path.join("guide", "README.md");
+writeIfChanged(
+    path.join(root, "meshchatnext", "src", "frontend", "public", "meshchatnext-docs", guide),
+    fs.readFileSync(path.join(root, "docs", guide), "utf8")
+);
 
 console.log(`Synced version ${version} from package.json`);
 
