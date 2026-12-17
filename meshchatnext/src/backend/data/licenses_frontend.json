@@ -1069,7 +1069,7 @@
     },
     {
         "name": "@oxc-project/types",
-        "version": "0.154.0",
+        "version": "0.156.0",
         "author": "Boshen and oxc contributors",
         "license": "MIT"
     },
@@ -1159,7 +1159,7 @@
     },
     {
         "name": "@rolldown/binding-linux-x64-gnu",
-        "version": "1.2.14",
+        "version": "1.2.19",
         "author": "-",
         "license": "MIT"
     },
@@ -4747,7 +4747,7 @@
     },
     {
         "name": "postcss",
-        "version": "8.5.26",
+        "version": "8.5.34",
         "author": "Andrey Sitnik",
         "license": "MIT"
     },
@@ -5059,7 +5059,7 @@
     },
     {
         "name": "rolldown",
-        "version": "1.2.14",
+        "version": "1.2.19",
         "author": "-",
         "license": "MIT"
     },
@@ -5791,7 +5791,7 @@
     },
     {
         "name": "vite",
-        "version": "8.3.4",
+        "version": "8.3.7",
         "author": "Evan You",
         "license": "MIT"
     },

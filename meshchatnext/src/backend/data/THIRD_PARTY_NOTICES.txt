@@ -691,7 +691,7 @@ Node dependencies
 @oxc-project/types 0.147.0
   License: MIT
   Author: Boshen and oxc contributors
-@oxc-project/types 0.154.0
+@oxc-project/types 0.156.0
   License: MIT
   Author: Boshen and oxc contributors
 @oxc-resolver/binding-linux-x64-gnu 11.24.2
@@ -736,7 +736,7 @@ Node dependencies
 @puppeteer/browsers 3.0.6
   License: Apache-2.0
   Author: The Chromium Authors
-@rolldown/binding-linux-x64-gnu 1.2.14
+@rolldown/binding-linux-x64-gnu 1.2.19
   License: MIT
   Author: -
 @rolldown/pluginutils 1.0.1
@@ -2530,7 +2530,7 @@ possible-typed-array-names 1.0.0
 postcss 8.5.23
   License: MIT
   Author: Andrey Sitnik
-postcss 8.5.26
+postcss 8.5.34
   License: MIT
   Author: Andrey Sitnik
 postcss-selector-parser 7.1.6
@@ -2686,7 +2686,7 @@ roarr 2.15.4
 robots-parser 3.0.1
   License: MIT
   Author: Sam Clarke
-rolldown 1.2.14
+rolldown 1.2.19
   License: MIT
   Author: -
 run-applescript 7.1.0
@@ -3052,7 +3052,7 @@ vis-network 10.1.2
 vis-util 6.0.2
   License: (Apache-2.0 OR MIT)
   Author: Alex de Mulder
-vite 8.3.4
+vite 8.3.7
   License: MIT
   Author: Evan You
 vite-dev-rpc 2.0.0
