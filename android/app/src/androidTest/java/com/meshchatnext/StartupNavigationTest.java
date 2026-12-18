@@ -29,6 +29,7 @@ import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.action.ViewActions.closeSoftKeyboard;
 import static androidx.test.espresso.action.ViewActions.replaceText;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
+import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withHint;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
@@ -78,19 +79,20 @@ public class StartupNavigationTest {
         try {
             assertTrue(prefs.edit().putString(key, legacy).commit());
             try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-                onView(withHint(R.string.remote_backend_https_hint)).perform(replaceText(legacy), closeSoftKeyboard());
-                onView(withText(R.string.remote_backend_save)).perform(click());
-                onView(withText(R.string.remote_backend_update_title)).check(matches(isDisplayed()));
+                // The migration dialog owns focus, including after the second launch.
+                onView(withHint(R.string.remote_backend_https_hint)).inRoot(isDialog()).perform(replaceText(legacy), closeSoftKeyboard());
+                onView(withText(R.string.remote_backend_save)).inRoot(isDialog()).perform(click());
+                onView(withText(R.string.remote_backend_update_title)).inRoot(isDialog()).check(matches(isDisplayed()));
                 scenario.onActivity(activity -> {
                     WebView view = activity.findViewById(R.id.webView);
                     assertNull(view.getUrl());
                 });
                 assertEquals(legacy, prefs.getString(key, null));
-                onView(withText(android.R.string.cancel)).perform(click());
+                onView(withText(android.R.string.cancel)).inRoot(isDialog()).perform(click());
             }
             assertEquals(legacy, prefs.getString(key, null));
             try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-                onView(withText(R.string.remote_backend_use_local)).perform(click());
+                onView(withText(R.string.remote_backend_use_local)).inRoot(isDialog()).perform(click());
                 assertFalse(prefs.contains(key));
                 for (String name : before.keySet()) {
                     assertEquals(before.get(name), prefs.getAll().get(name));
