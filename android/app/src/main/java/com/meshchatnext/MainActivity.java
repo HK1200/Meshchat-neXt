@@ -806,9 +806,7 @@ public class MainActivity extends AppCompatActivity {
         if (!prompted) {
             return false;
         }
-        String permission = Build.VERSION.SDK_INT >= 33
-            ? Manifest.permission.NEARBY_WIFI_DEVICES
-            : Manifest.permission.ACCESS_FINE_LOCATION;
+        String permission = NearbyWifiPermissions.required(Build.VERSION.SDK_INT);
         if (ContextCompat.checkSelfPermission(this, permission)
             == PackageManager.PERMISSION_GRANTED) {
             return false;
@@ -2568,9 +2566,7 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public boolean hasNearbyWifiPermissions() {
-            String permission = Build.VERSION.SDK_INT >= 33
-                ? Manifest.permission.NEARBY_WIFI_DEVICES
-                : Manifest.permission.ACCESS_FINE_LOCATION;
+            String permission = NearbyWifiPermissions.required(Build.VERSION.SDK_INT);
             return ContextCompat.checkSelfPermission(activity, permission)
                 == PackageManager.PERMISSION_GRANTED;
         }
@@ -2592,13 +2588,10 @@ public class MainActivity extends AppCompatActivity {
                 return "settings";
             }
             activity.runOnUiThread(() -> {
-                String permission = Build.VERSION.SDK_INT >= 33
-                    ? Manifest.permission.NEARBY_WIFI_DEVICES
-                    : Manifest.permission.ACCESS_FINE_LOCATION;
                 activity.markNearbyWifiPermissionPrompted();
                 ActivityCompat.requestPermissions(
                     activity,
-                    new String[] { permission },
+                    NearbyWifiPermissions.request(Build.VERSION.SDK_INT),
                     NEARBY_WIFI_PERMISSION_REQUEST_CODE
                 );
             });
