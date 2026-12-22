@@ -49,7 +49,7 @@ Primary references: [Windows generic credentials](https://learn.microsoft.com/wi
 
 ## First dual-boot test commands
 
-Use the exported `source` folder on the Shared SSD, in an x64 Native Tools Command Prompt/PowerShell with MSVC, Windows SDK, CMake and Ninja. Python is pinned to 3.14, Node to 24+, pnpm to 12.7.0 and UV to 0.11.15 in the existing CI configuration. Check what is already installed before installing anything.
+Use the exported `source` folder on the Shared SSD, in an x64 Native Tools Command Prompt/PowerShell with MSVC, Windows SDK, CMake and Ninja. Python is pinned to 3.14, Node to 24+, pnpm to 12.10.0 and UV to 0.11.15 in the existing CI configuration. Check what is already installed before installing anything.
 
 Dot-source `scripts/windows/media-env.ps1` in PowerShell first. It keeps all caches/temp under the handoff on the SSD. Then install the locked environment with `uv sync --frozen --group dev --extra meshcore`; do not weaken dependencies or signature checks to bypass failures.
 
