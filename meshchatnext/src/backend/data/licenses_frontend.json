@@ -2268,12 +2268,6 @@
         "license": "MIT"
     },
     {
-        "name": "cssesc",
-        "version": "3.0.0",
-        "author": "Mathias Bynens",
-        "license": "MIT"
-    },
-    {
         "name": "csstype",
         "version": "3.2.3",
         "author": "Fredrik Nicol",
@@ -2683,13 +2677,7 @@
     },
     {
         "name": "es-toolkit",
-        "version": "1.46.0",
-        "author": "-",
-        "license": "MIT"
-    },
-    {
-        "name": "es-toolkit",
-        "version": "1.52.0",
+        "version": "1.54.0",
         "author": "-",
         "license": "MIT"
     },
@@ -4753,7 +4741,7 @@
     },
     {
         "name": "postcss-selector-parser",
-        "version": "7.1.6",
+        "version": "7.2.1",
         "author": "-",
         "license": "MIT"
     },
