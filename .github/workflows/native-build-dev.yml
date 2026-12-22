@@ -120,7 +120,7 @@ env:
     PYTHON_VERSION: "3.14.10"
     NODE_VERSION: "24"
     UV_VERSION: "0.13.6"
-    PNPM_VERSION: "12.7.0"
+    PNPM_VERSION: "12.10.0"
 
 jobs:
     frontend:
@@ -322,7 +322,7 @@ jobs:
               uses: ./.github/actions/setup-node-pnpm
               with:
                   node-version: "24"
-                  pnpm-version: "12.7.0"
+                  pnpm-version: "12.10.0"
             - name: Install frozen release packaging dependencies
               working-directory: temp-tests/windows-release-review/source
               shell: bash

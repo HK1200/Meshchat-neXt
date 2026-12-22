@@ -25,7 +25,7 @@ inputs:
     pnpm-version:
         description: pnpm version activated through corepack
         required: false
-        default: "12.7.0"
+        default: "12.10.0"
     task-version:
         description: go-task version installed from GitHub releases
         required: false

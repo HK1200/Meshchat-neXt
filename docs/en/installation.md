@@ -72,7 +72,7 @@ open the app again; the connection service does not bypass it.
 | --------- | -------------------------------------------------- |
 | Python    | 3.11 or newer (pyproject.toml)                     |
 | Node.js   | 24 or newer (development and frontend builds only) |
-| pnpm      | 12.7.0 (development)                               |
+| pnpm      | 12.10.0 (development)                              |
 | UV        | Used by Taskfile and CI                            |
 
 **Browsers for the web UI:** Safari 16.4+, Chrome 111+, Firefox 128+.
