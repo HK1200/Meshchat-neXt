@@ -283,6 +283,8 @@ def update_baseline(
     current_path,
     baseline_path,
     suite_name="Meshchat neXt Backend Benchmarks",
+    *,
+    repo_url="",
 ):
     """Write/merge current results into github-action-benchmark external-data JSON."""
     current_entries = _load_entries(current_path)
@@ -302,7 +304,7 @@ def update_baseline(
         "benches": current_entries,
     }
 
-    data = {"lastUpdate": date_ms, "repoUrl": "", "entries": {suite_name: []}}
+    data = {"lastUpdate": date_ms, "repoUrl": repo_url, "entries": {suite_name: []}}
     if os.path.isfile(baseline_path):
         try:
             with open(baseline_path, encoding="utf-8") as f:

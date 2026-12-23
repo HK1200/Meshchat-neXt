@@ -15,8 +15,9 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-from tests.backend.compare_benchmarks import compare
+from tests.backend.compare_benchmarks import compare, update_baseline
 
+ROOT = Path(__file__).resolve().parents[2]
 SUITE = "Meshchat neXt Backend Benchmarks"
 REPOSITORY = "https://github.com/HK1200/Meshchat-neXt"
 COMPATIBLE_INPUTS = (
@@ -176,22 +177,35 @@ def qualify(
         proof_path.write_text(json.dumps(proof, indent=2) + "\n")
 
 
-def main(argv=None):
+def main(argv=None, *, repo=ROOT, runner=run_reference):
     """Run the CI gate without weakening its existing coverage or thresholds."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--current", type=Path, required=True)
     parser.add_argument("--previous", type=Path, required=True)
     parser.add_argument("--summary", type=Path, required=True)
+    parser.add_argument(
+        "--update-baseline",
+        action="store_true",
+        help="Append the current measurements to --previous only after qualification",
+    )
     args = parser.parse_args(argv)
-    return qualify(
-        Path(__file__).resolve().parents[2],
+    code = qualify(
+        repo,
         args.current,
         args.previous,
         args.summary,
         args.current.with_name("bench_reference_results.json"),
         args.current.with_name("bench_reference_log.txt"),
         args.current.with_name("bench_reference_proof.json"),
+        runner=runner,
     )
+    # The ancestor comparison has already resolved any historical timing alerts.
+    # Re-running the historical gate here would discard that decision.
+    if code == 0 and args.update_baseline:
+        update_baseline(
+            args.current, args.previous, suite_name=SUITE, repo_url=REPOSITORY
+        )
+    return code
 
 
 if __name__ == "__main__":

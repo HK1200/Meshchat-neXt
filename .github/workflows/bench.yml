@@ -151,17 +151,25 @@ jobs:
                   task test:integrity 2>&1 | tee -a bench_results.txt
 
             - name: Verify historical and same-runner regression guards
-              run: uv run pytest -q tests/backend/test_benchmark_gate.py tests/backend/test_benchmark_reference.py
+              run: |
+                  mkdir -p temp-tests
+                  uv run pytest -q --basetemp=temp-tests/benchmark-gate tests/backend/test_benchmark_gate.py tests/backend/test_benchmark_reference.py
 
             - name: Smart regression gate
               id: gate
               run: |
                   set -euo pipefail
                   mkdir -p cache
+                  # The chart action appends to its input. Give it a private copy
+                  # of the prior history so the cache records each run only once.
+                  if [[ -f cache/benchmark-data.json ]]; then
+                      cp cache/benchmark-data.json bench_chart.json
+                  fi
                   set +e
                   uv run python -m tests.backend.benchmark_reference \
                       --current bench_results.json \
                       --previous ./cache/benchmark-data.json \
+                      --update-baseline \
                       --summary bench_gate_summary.txt
                   code=$?
                   set -e
@@ -175,16 +183,6 @@ jobs:
                   fi
                   exit "${code}"
 
-            - name: Update benchmark baseline cache
-              if: success()
-              run: |
-                  set -euo pipefail
-                  uv run python tests/backend/compare_benchmarks.py \
-                      --current bench_results.json \
-                      --previous ./cache/benchmark-data.json \
-                      --baseline-out ./cache/benchmark-data.json \
-                      --update-baseline
-
             - name: Publish benchmark chart (informational)
               if: success()
               continue-on-error: true
@@ -193,7 +191,7 @@ jobs:
                   name: Meshchat neXt Backend Benchmarks
                   tool: customSmallerIsBetter
                   output-file-path: bench_results.json
-                  external-data-json-path: ./cache/benchmark-data.json
+                  external-data-json-path: ./bench_chart.json
                   github-token: ${{ secrets.GITHUB_TOKEN }}
                   # Chart/comment only — smart gate is the fail path.
                   alert-threshold: "1000%"
