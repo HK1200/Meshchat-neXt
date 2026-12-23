@@ -1291,9 +1291,6 @@ csp_evaluator 1.1.8
 css-tree 3.2.1
   License: MIT
   Author: Roman Dvornov
-cssesc 3.0.0
-  License: MIT
-  Author: Mathias Bynens
 csstype 3.2.3
   License: MIT
   Author: Fredrik Nicol
@@ -1498,10 +1495,7 @@ es-set-tostringtag 2.1.0
 es-to-primitive 1.3.4
   License: MIT
   Author: Jordan Harband
-es-toolkit 1.46.0
-  License: MIT
-  Author: -
-es-toolkit 1.52.0
+es-toolkit 1.54.0
   License: MIT
   Author: -
 es6-error 4.1.1
@@ -2533,7 +2527,7 @@ postcss 8.5.23
 postcss 8.5.34
   License: MIT
   Author: Andrey Sitnik
-postcss-selector-parser 7.1.6
+postcss-selector-parser 7.2.1
   License: MIT
   Author: -
 postgres-array 2.0.0
