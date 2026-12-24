@@ -11,6 +11,7 @@ from tests.backend.benchmark_reference import (
     REPOSITORY,
     SUITE,
     extract_reference,
+    main,
     qualify,
     reference_commit,
     require_ancestor,
@@ -184,3 +185,71 @@ def test_corrupt_history_is_not_replaced_with_a_fresh_baseline(tmp_path, value):
     path.write_text(json.dumps(value))
     with pytest.raises(ValueError):
         reference_commit(path)
+
+
+@pytest.mark.parametrize(
+    ("current", "control", "expected"),
+    [(21, None, 0), (40, 39, 0), (80, 25, 1)],
+)
+def test_cache_follows_final_gate_once(
+    tmp_path, repository, monkeypatch, current, control, expected
+):
+    repo, commit = repository
+    head = git(repo, "rev-parse", "HEAD")
+    monkeypatch.setenv("GITHUB_SHA", head)
+    previous = tmp_path / "baseline.json"
+    history(previous, commit)
+    original = previous.read_bytes()
+    now = tmp_path / "now.json"
+    now.write_text(json.dumps(measurements(current)))
+
+    def runner(root, selected, output, log):
+        assert control is not None and selected == commit
+        output.write_text(json.dumps(measurements(control)))
+
+    code = main(
+        [
+            "--current",
+            str(now),
+            "--previous",
+            str(previous),
+            "--summary",
+            str(tmp_path / "summary.txt"),
+            "--update-baseline",
+        ],
+        repo=repo,
+        runner=runner,
+    )
+    assert code == expected
+    if expected:
+        assert previous.read_bytes() == original
+    else:
+        entries = json.loads(previous.read_text())["entries"][SUITE]
+        assert len(entries) == 2 and entries[0]["commit"]["id"] == commit
+        assert reference_commit(previous) == head
+        assert entries[-1]["benches"] == measurements(current)
+
+
+def test_cache_bootstrap_and_read_only_default(tmp_path, repository, monkeypatch):
+    repo, _ = repository
+    head = git(repo, "rev-parse", "HEAD")
+    monkeypatch.setenv("GITHUB_SHA", head)
+    previous = tmp_path / "cache" / "baseline.json"
+    now = tmp_path / "now.json"
+    now.write_text(json.dumps(measurements(20)))
+    args = [
+        "--current",
+        str(now),
+        "--previous",
+        str(previous),
+        "--summary",
+        str(tmp_path / "summary.txt"),
+    ]
+    assert main(args, repo=repo) == 0
+    assert not previous.exists()
+    assert main([*args, "--update-baseline"], repo=repo) == 0
+    assert reference_commit(previous) == head
+    original = previous.read_bytes()
+    now.write_text(json.dumps(measurements(20)[1:]))
+    assert main([*args, "--update-baseline"], repo=repo) == 1
+    assert previous.read_bytes() == original
