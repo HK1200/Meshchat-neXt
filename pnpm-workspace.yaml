@@ -65,7 +65,7 @@ overrides:
     serialize-javascript: ">=7.0.3"
     flatted: ">=3.4.2"
     # node-gyp is patched below to consume tar 8's async input API.
-    tar: "8.1.4"
+    tar: "8.1.12"
     tmp: ">=0.2.7"
     undici: "7.30.1"
     nanoid: ">=3.3.18 <4.0.0"
@@ -99,8 +99,6 @@ minimumReleaseAgeExclude:
     - vue-i18n@11.4.14 || 11.4.25
     - "@intlify/core-base@11.4.14 || 11.4.25"
     - "@intlify/shared@11.4.14 || 11.4.25"
-    # Exact tar security repair; its node-gyp adapter is pinned below.
-    - tar@8.1.4
     # Exact Windows command-injection fixes, including GHSA-w3gc-668g-rf8f.
     - cross-spawn@7.1.1
     - "@intlify/message-compiler@11.4.14 || 11.4.25"

@@ -5455,7 +5455,7 @@
     },
     {
         "name": "tar",
-        "version": "8.1.4",
+        "version": "8.1.12",
         "author": "Isaac Z. Schlueter",
         "license": "BlueOak-1.0.0"
     },
