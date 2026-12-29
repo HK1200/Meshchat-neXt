@@ -14,7 +14,9 @@ The supplemental Argus supply-chain indicator action became unavailable upstream
 
 ## Build dependency repair: node-tar
 
-Updated December 2, 2026: the build dependency graph pins `tar` 8.0.5. The
+On December 29, 2026, we pinned `tar` 8.1.4 across build tools to address
+[GHSA-q6pp-gp3x-fc7h](https://github.com/advisories/GHSA-q6pp-gp3x-fc7h)
+in `ReadEntry.arrayBuffer()`. The
 [upstream 8.x release](https://github.com/isaacs/node-tar/releases/tag/v8.0.0)
 repairs archive parsing, symlink escapes, and extraction deadlocks. The previous
 7.x assessment covered only GHSA-25mm-r35j-6hgm; it does not cover the additional
