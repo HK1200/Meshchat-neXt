@@ -149,7 +149,7 @@
         "prettier": "^3.9.6",
         "qrcode": "^1.5.4",
         "tailwindcss": "^4.3.3",
-        "tar": "8.0.5",
+        "tar": "8.1.4",
         "terser": "^5.51.3",
         "typescript": "^6.0.3",
         "vis-data": "^8.0.5",
