@@ -655,7 +655,7 @@
     },
     {
         "name": "@isaacs/nonrecursive-glob-match",
-        "version": "1.1.0",
+        "version": "1.1.14",
         "author": "-",
         "license": "BlueOak-1.0.0"
     },
@@ -1915,7 +1915,7 @@
     },
     {
         "name": "brace-expansion",
-        "version": "5.0.12",
+        "version": "5.1.6",
         "author": "-",
         "license": "MIT"
     },
@@ -4213,7 +4213,7 @@
     },
     {
         "name": "minimatch",
-        "version": "11.0.10",
+        "version": "11.0.31",
         "author": "Isaac Z. Schlueter",
         "license": "BlueOak-1.0.0"
     },
@@ -5455,7 +5455,7 @@
     },
     {
         "name": "tar",
-        "version": "8.1.12",
+        "version": "8.2.3",
         "author": "Isaac Z. Schlueter",
         "license": "BlueOak-1.0.0"
     },

@@ -484,7 +484,7 @@ Node dependencies
 @intlify/shared 11.4.25
   License: MIT
   Author: kazuya kawaguchi
-@isaacs/nonrecursive-glob-match 1.1.0
+@isaacs/nonrecursive-glob-match 1.1.14
   License: BlueOak-1.0.0
   Author: -
 @jridgewell/gen-mapping 0.3.12
@@ -1114,7 +1114,7 @@ boolbase 1.0.0
 boolean 3.2.0
   License: MIT
   Author: -
-brace-expansion 5.0.12
+brace-expansion 5.1.6
   License: MIT
   Author: -
 braces 3.0.3
@@ -2263,7 +2263,7 @@ mimic-response 4.0.0
 mini-svg-data-uri 1.4.4
   License: MIT
   Author: Taylor “Tigt” Hunt
-minimatch 11.0.10
+minimatch 11.0.31
   License: BlueOak-1.0.0
   Author: Isaac Z. Schlueter
 minimist 1.2.8
@@ -2884,7 +2884,7 @@ tailwindcss 4.3.3
 tapable 2.3.3
   License: MIT
   Author: Tobias Koppers @sokra
-tar 8.1.12
+tar 8.2.3
   License: BlueOak-1.0.0
   Author: Isaac Z. Schlueter
 temp 0.9.4
