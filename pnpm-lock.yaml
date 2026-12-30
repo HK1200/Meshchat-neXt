@@ -207,7 +207,7 @@ overrides:
   semver: '>=7.5.2'
   serialize-javascript: '>=7.0.3'
   flatted: '>=3.4.2'
-  tar: 8.1.4
+  tar: 8.1.12
   tmp: '>=0.2.7'
   undici: 7.30.1
   nanoid: '>=3.3.18 <4.0.0'
@@ -409,8 +409,8 @@ importers:
         specifier: ^4.3.3
         version: 4.3.3
       tar:
-        specifier: 8.1.4
-        version: 8.1.4
+        specifier: 8.1.12
+        version: 8.1.12
       terser:
         specifier: ^5.51.3
         version: 5.51.4
@@ -4757,8 +4757,8 @@ packages:
     resolution: {integrity: sha512-uxc/zpqFg6x7C8vOE7lh6Lbda8eEL9zmVm/PLeTPBRhh1xCgdWaQ+J1CUieGpIfm2HdtsUpRv+HshiasBMcc6A==}
     engines: {node: '>=6'}
 
-  tar@8.1.4:
-    resolution: {integrity: sha512-ECla8hXoVFtWxeDk4vZe7841EcAwLBP+W6YqKHZ95O+GEiyw5xI94UF6fKe4jTg+fa+njyf2iaBLtpn3zzPx/g==}
+  tar@8.1.12:
+    resolution: {integrity: sha512-4XjYPYgLAbjmPxcXv/3CNUO3aNJ17yVhYGbGLlI7ZUnT9BU8Jy24Vs1+6IhLzx3DGPdTom1SNkuvvXblX4CH2w==}
     engines: {node: '>=22'}
 
   temp-file@3.4.0:
@@ -7279,7 +7279,7 @@ snapshots:
       proper-lockfile: 4.1.2
       resedit: 1.7.0
       semver: 7.8.5
-      tar: 8.1.4
+      tar: 8.1.12
       temp-file: 3.4.0
       tiny-async-pool: 1.3.0
       unzipper: 0.12.5
@@ -7424,7 +7424,7 @@ snapshots:
       minipass-pipeline: 1.2.4
       p-map: 7.0.2
       ssri: 12.0.0
-      tar: 8.1.4
+      tar: 8.1.12
       unique-filename: 4.0.0
 
   cacheable-lookup@7.0.0: {}
@@ -9200,7 +9200,7 @@ snapshots:
       nopt: 9.0.0
       proc-log: 6.1.0
       semver: 7.8.5
-      tar: 8.1.4
+      tar: 8.1.12
       tinyglobby: 0.2.17
       which: 6.0.0
     transitivePeerDependencies:
@@ -9985,7 +9985,7 @@ snapshots:
 
   tapable@2.3.3: {}
 
-  tar@8.1.4: {}
+  tar@8.1.12: {}
 
   temp-file@3.4.0:
     dependencies:

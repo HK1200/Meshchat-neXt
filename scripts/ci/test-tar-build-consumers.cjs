@@ -118,7 +118,7 @@ function record(name, type, link = "") {
 }
 
 test("tar security repair is the sole resolved major", () => {
-    assert.equal(require("tar/package.json").version, "8.1.4");
+    assert.equal(require("tar/package.json").version, "8.1.12");
     for (const consumer of ["node-gyp", "app-builder-lib", "cacache"]) {
         assert.equal(
             require.resolve("tar", { paths: [path.dirname(require.resolve(consumer))] }),
