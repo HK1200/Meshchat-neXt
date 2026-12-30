@@ -12,14 +12,21 @@ The reporting destination belongs to this project. No inherited upstream contact
 
 The supplemental Argus supply-chain indicator action became unavailable upstream in November 2026. Its pinned repository returns HTTP 404, so the workflow reports the missing scan explicitly instead of preventing the dependency-audit job from starting. The pip-audit, Trivy dependency/configuration, gitleaks, CodeQL and Scorecard checks remain enabled. This does not represent an Argus scan passing.
 
-## Build dependency repair: node-tar
+## Archive and glob build dependencies
 
-Build tools pin `tar` 8.1.12. This version covers the archive parsing fixes for
+Build tools pin `tar` 8.2.3. This version covers the archive parsing fixes for
 [GHSA-2h56-6pjq-xv8m](https://github.com/advisories/GHSA-2h56-6pjq-xv8m)
 and [GHSA-qxp6-2fh7-hvwj](https://github.com/advisories/GHSA-qxp6-2fh7-hvwj)
 and retains the `ReadEntry.arrayBuffer()` fix for
 [GHSA-q6pp-gp3x-fc7h](https://github.com/advisories/GHSA-q6pp-gp3x-fc7h).
-The normal seven-day release age policy applies to `tar`.
+The 8.2.3 pin also includes fixes for
+[GHSA-4fq2-59rh-c7cw](https://github.com/advisories/GHSA-4fq2-59rh-c7cw)
+and [GHSA-q375-c72j-q2hj](https://github.com/advisories/GHSA-q375-c72j-q2hj).
+
+Build tools use `minimatch` 11.0.31 to address
+[GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr).
+The release age exceptions for this update apply only to the exact versions
+of `tar`, `minimatch` and `@isaacs/nonrecursive-glob-match` in the lockfile.
 
 The [upstream 8.x release](https://github.com/isaacs/node-tar/releases/tag/v8.0.0)
 repairs archive parsing, symlink escapes, and extraction deadlocks. The previous
