@@ -1450,7 +1450,7 @@ enquirer 2.4.1
 entities 7.0.1
   License: BSD-2-Clause
   Author: Felix Boehm
-entities 8.0.0
+entities 9.0.0
   License: BSD-2-Clause
   Author: Felix Boehm
 env-paths 2.2.1
@@ -2203,9 +2203,6 @@ lru-cache 11.5.2
 lru-cache 5.1.1
   License: ISC
   Author: Isaac Z. Schlueter
-lru-cache 6.0.0
-  License: ISC
-  Author: Isaac Z. Schlueter
 magic-string 0.30.21
   License: MIT
   Author: Rich Harris
@@ -2452,7 +2449,7 @@ parse-headers 2.0.2
 parse-json 5.2.0
   License: MIT
   Author: Sindre Sorhus
-parse5 8.0.1
+parse5 8.1.1
   License: MIT
   Author: Ivan Nikulin
 path-browserify 1.0.1
@@ -2713,10 +2710,7 @@ sax 1.6.1
 saxes 6.0.0
   License: ISC
   Author: Louis-Dominique Dubeau
-semver 7.5.2
-  License: ISC
-  Author: GitHub Inc.
-semver 7.8.5
+semver 7.8.6
   License: ISC
   Author: GitHub Inc.
 semver-compare 1.0.0
