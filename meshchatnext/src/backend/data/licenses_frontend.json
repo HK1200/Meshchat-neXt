@@ -3115,7 +3115,7 @@
     },
     {
         "name": "glob",
-        "version": "14.0.6",
+        "version": "14.0.9",
         "author": "Isaac Z. Schlueter",
         "license": "BlueOak-1.0.0"
     },

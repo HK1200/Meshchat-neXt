@@ -23,6 +23,10 @@ The 8.2.3 pin also includes fixes for
 [GHSA-4fq2-59rh-c7cw](https://github.com/advisories/GHSA-4fq2-59rh-c7cw)
 and [GHSA-q375-c72j-q2hj](https://github.com/advisories/GHSA-q375-c72j-q2hj).
 
+Build tools pin `glob` 14.0.9 to address two fixes for absolute ignore patterns,
+[GHSA-hp5p-9wvv-f553](https://github.com/advisories/GHSA-hp5p-9wvv-f553)
+and [GHSA-c2rc-mfgr-7g6v](https://github.com/advisories/GHSA-c2rc-mfgr-7g6v).
+
 Build tools use `minimatch` 11.0.31 to address
 [GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr).
 The release age exceptions for this update apply only to the exact versions
