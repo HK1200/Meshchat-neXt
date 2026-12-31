@@ -3115,7 +3115,7 @@
     },
     {
         "name": "glob",
-        "version": "14.0.9",
+        "version": "15.0.20",
         "author": "Isaac Z. Schlueter",
         "license": "BlueOak-1.0.0"
     },
@@ -4615,7 +4615,7 @@
     },
     {
         "name": "path-scurry",
-        "version": "3.0.0",
+        "version": "4.1.8",
         "author": "Isaac Z. Schlueter",
         "license": "BlueOak-1.0.0"
     },
@@ -6019,13 +6019,13 @@
     },
     {
         "name": "ws",
-        "version": "7.5.14",
+        "version": "7.5.16",
         "author": "Einar Otto Stangvik",
         "license": "MIT"
     },
     {
         "name": "ws",
-        "version": "8.23.0",
+        "version": "8.23.4",
         "author": "Einar Otto Stangvik",
         "license": "MIT"
     },
