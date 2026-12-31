@@ -42,7 +42,7 @@ overrides:
     socks: ">=2.8.0"
     source-map-js: ">=1.2.2"
     ejs: ">=3.1.10"
-    glob: "14.0.6"
+    glob: "14.0.9"
     got: ">=11.8.6"
     hosted-git-info: ">=2.8.9"
     http-cache-semantics: ">=4.1.1"
