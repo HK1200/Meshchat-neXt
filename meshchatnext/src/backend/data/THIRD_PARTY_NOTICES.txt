@@ -1714,7 +1714,7 @@ get-symbol-description 1.1.0
 get-tsconfig 4.14.3
   License: MIT
   Author: Hiroki Osame
-glob 14.0.9
+glob 15.0.20
   License: BlueOak-1.0.0
   Author: Isaac Z. Schlueter
 glob-parent 6.0.2
@@ -2464,7 +2464,7 @@ path-key 3.1.1
 path-parse 1.0.7
   License: MIT
   Author: Javier Blanco
-path-scurry 3.0.0
+path-scurry 4.1.8
   License: BlueOak-1.0.0
   Author: Isaac Z. Schlueter
 pathe 2.0.3
@@ -3166,10 +3166,10 @@ wrap-ansi 7.0.0
 wrap-ansi 9.0.2
   License: MIT
   Author: Sindre Sorhus
-ws 7.5.14
+ws 7.5.16
   License: MIT
   Author: Einar Otto Stangvik
-ws 8.23.0
+ws 8.23.4
   License: MIT
   Author: Einar Otto Stangvik
 wsl-utils 0.3.1

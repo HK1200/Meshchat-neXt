@@ -23,14 +23,18 @@ The 8.2.3 pin also includes fixes for
 [GHSA-4fq2-59rh-c7cw](https://github.com/advisories/GHSA-4fq2-59rh-c7cw)
 and [GHSA-q375-c72j-q2hj](https://github.com/advisories/GHSA-q375-c72j-q2hj).
 
-Build tools pin `glob` 14.0.9 to address two fixes for absolute ignore patterns,
+Build tools pin `glob` 15.0.20 for directory filtering fixes in
+[GHSA-ph72-6qx5-m2gq](https://github.com/advisories/GHSA-ph72-6qx5-m2gq)
+and [GHSA-w4g8-mp59-hhc3](https://github.com/advisories/GHSA-w4g8-mp59-hhc3).
+This version also includes the absolute ignore pattern fixes for
 [GHSA-hp5p-9wvv-f553](https://github.com/advisories/GHSA-hp5p-9wvv-f553)
 and [GHSA-c2rc-mfgr-7g6v](https://github.com/advisories/GHSA-c2rc-mfgr-7g6v).
 
 Build tools use `minimatch` 11.0.31 to address
 [GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr).
-The release age exceptions for this update apply only to the exact versions
-of `tar`, `minimatch` and `@isaacs/nonrecursive-glob-match` in the lockfile.
+The seven-day release age policy has exact exceptions for these build
+dependencies and their matchers. The new exceptions cover only
+`glob@15.0.20` and its required `path-scurry@4.1.8`.
 
 The [upstream 8.x release](https://github.com/isaacs/node-tar/releases/tag/v8.0.0)
 repairs archive parsing, symlink escapes, and extraction deadlocks. The previous
@@ -52,3 +56,10 @@ hardlinks and escaping symlinks, including rollback without hanging. It is
 included in the frontend CI task. A local packaging check also exercised actual
 app-builder-lib archive creation and verified the extracted bytes. Dependency
 scans remain enabled; the lockfile and the consumer patch are integrity pinned.
+
+## WebSocket dependencies in browser tests
+
+Lighthouse uses `ws` 7.5.16 and Puppeteer uses `ws` 8.23.4 in the lockfile.
+The overrides keep the two major versions separate and require the fixes for
+[GHSA-w7p6-25gg-jppr](https://github.com/advisories/GHSA-w7p6-25gg-jppr)
+and [GHSA-25qv-j4h4-x525](https://github.com/advisories/GHSA-25qv-j4h4-x525).
