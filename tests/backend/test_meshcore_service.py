@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from typing import ClassVar
+from unittest.mock import patch
 
 from meshchatnext.src.backend.meshcore_service import MeshCoreService
 
@@ -50,9 +51,14 @@ class Messages:
     def __init__(self, session, store):
         self.session = session
         self.owner = session.identity
+        self.store = store
         self.receiving = False
         self.failed = False
         self.closed = False
+
+    def _check(self):
+        if self.closed:
+            raise ConnectionError
 
     async def open(self):
         pass
@@ -98,7 +104,8 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
             messenger_factory=Messages,
             channel_factory=Channels,
             store_factory=lambda path: SimpleNamespace(
-                region_automation=lambda owner: {"enabled": False, "last_scan": 0}
+                region_automation=lambda owner: {"enabled": False, "last_scan": 0},
+                contacts=lambda owner: [],
             ),
             poll_interval=0.01,
             retry_max=0.04,
@@ -127,6 +134,66 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         await self.service.connect("usb", "new-path", auto_reconnect=False)
         self.assertTrue(self.service.status()["connected"])
         self.assertIsNone(self.service.status()["connection_issue"])
+
+    async def test_recover_room_is_bound_to_identity_and_session(self):
+        old = await self.service.connect("ble", "chosen", receive=False)
+        peer = "b2" * 32
+        request = {
+            "peer": peer,
+            "expected_owner": OWNER,
+            "expected_connection_id": old["connection_id"],
+        }
+        row = {"peer": peer, "active": True, "kind": 3}
+        self.service._store.contacts = lambda owner: [row]
+        with self.assertRaisesRegex(ValueError, "No pending recovery"):
+            await self.service.reconnect_room(**request)
+        self.service.nodes.uncertain.add(peer)
+        for override in (
+            {"expected_owner": "c3" * 32},
+            {"expected_connection_id": "old"},
+        ):
+            with self.assertRaisesRegex(ValueError, "Refresh"):
+                await self.service.reconnect_room(**{**request, **override})
+        for row["kind"], row["active"] in ((2, True), (3, False)):
+            with self.assertRaisesRegex(ValueError, "active room"):
+                await self.service.reconnect_room(**request)
+        self.assertEqual(old, self.service.status())
+        row["active"] = True
+        selection = self.service._selection.copy()
+        new = await self.service.reconnect_room(**request)
+        self.assertEqual(selection, self.service._selection)
+        self.assertNotEqual(new["connection_id"], old["connection_id"])
+        self.assertEqual(
+            await self.service.nodes.login_saved_room(peer),
+            {"state": "automatic_login_skipped"},
+        )
+        self.assertFalse(self.service.nodes.snapshot())
+        self.assertFalse(self.service.nodes.uncertain)
+        with self.assertRaises(ValueError):
+            await self.service.reconnect_room(**request)
+        self.assertEqual(new, self.service.status())
+
+    async def test_manual_reconnect_pauses_one_room_before_receiver_starts(self):
+        from meshchatnext.src.backend.meshcore_nodes import MeshCoreNodes
+
+        peer, other = "b2" * 32, "c3" * 32
+        await self.service.connect("ble", "chosen", receive=False)
+        self.service._store.contacts = lambda owner: [
+            {"peer": key, "active": True, "kind": 3} for key in (peer, other)
+        ]
+        with patch.object(MeshCoreNodes, "_login_saved") as login:
+            old = await self.service.set_receiving(True)
+            await self.wait(lambda: login.await_count == 2)
+            login.reset_mock()
+            self.service.nodes.uncertain.add(peer)
+            await self.service.reconnect_room(
+                peer=peer,
+                expected_owner=OWNER,
+                expected_connection_id=old["connection_id"],
+            )
+            await self.wait(lambda: login.await_count)
+            login.assert_awaited_once_with(other, 3, ("member", "admin"))
+            self.assertTrue(self.service.messages.receiving)
 
     async def test_connection_identifier_changes_on_reconnect(self):
         await self.service.connect("ble", "chosen", receive=True)

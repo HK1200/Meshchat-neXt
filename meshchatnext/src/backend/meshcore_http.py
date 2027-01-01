@@ -291,6 +291,7 @@ async def _write(service, owner, request, action):
             {"peer", "expected_owner"},
             {"password", "remember", "use_saved_role"},
         ),
+        "room-reconnect": ({"peer", "expected_owner", "expected_connection_id"}, set()),
         "node-auto-login": (
             {"peer", "expected_owner", "expected_connection_id"},
             set(),
@@ -488,6 +489,8 @@ async def _write(service, owner, request, action):
         )
     elif action == "connect":
         result = await service.connect(**body)
+    elif action == "room-reconnect":
+        result = await service.reconnect_room(**body)
     elif action == "disconnect":
         result = await service.disconnect()
     elif action == "receiving":

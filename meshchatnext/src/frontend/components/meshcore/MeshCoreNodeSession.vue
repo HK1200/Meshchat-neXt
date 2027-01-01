@@ -80,7 +80,7 @@
             </p>
         </section>
         <p v-if="notice" role="status" class="text-sm text-sem-fg-muted">{{ notice }}</p>
-        <p v-if="!needsRecovery && snapshot.node_operations?.[node.peer]" class="text-xs text-sem-fg-muted">
+        <p v-if="snapshot.node_operations?.[node.peer]" class="text-xs text-sem-fg-muted">
             Last request: {{ operationLabel(snapshot.node_operations[node.peer].stage) }}
         </p>
         <p v-if="busy" role="status" class="text-sm text-sem-fg-muted">
@@ -90,10 +90,20 @@
             <p role="alert" class="text-sm text-sem-danger">
                 {{
                     needsRecovery
-                        ? "No confirmed server response. Reconnect MeshCore, then log in again. The previous action may have run."
+                        ? "A previous server request is still unconfirmed. Reconnect before trying again. The request may have gone through."
                         : problem
                 }}
             </p>
+            <div v-if="canRecoverManually" class="space-y-2">
+                <p class="text-sm text-sem-fg-muted">
+                    Manual login keeps your saved password and skips automatic login for this room on the new
+                    connection. Other rooms reconnect normally.
+                </p>
+                <button type="button" class="primary-chip" :disabled="busy" @click="recoverRoom">
+                    Reconnect for manual login
+                </button>
+                <p v-if="recoveryError" role="alert" class="text-sm text-sem-danger">{{ recoveryError }}</p>
+            </div>
             <button v-if="needsRecovery" type="button" class="secondary-chip" :disabled="busy" @click="recover">
                 Reconnect MeshCore
             </button>
@@ -567,10 +577,20 @@ watch(verified, (loggedIn) => {
 const needsRecovery = computed(
     () =>
         uncertain.value ||
+        props.snapshot.node_operations?.[props.node.peer]?.reconnect_required === true ||
         (!["route", "admin"].includes(props.snapshot.node_operations?.[props.node.peer]?.operation) &&
             ["server_timeout", "radio_unconfirmed", "retry_blocked"].includes(
                 props.snapshot.node_operations?.[props.node.peer]?.stage
             ))
+);
+const recoveryError = ref("");
+const canRecoverManually = computed(
+    () =>
+        props.node.kind === 3 &&
+        props.snapshot.connected &&
+        props.snapshot.connection_id &&
+        props.snapshot.owner &&
+        props.snapshot.node_operations?.[props.node.peer]?.reconnect_required === true
 );
 const administrator = computed(
     () => verified.value && props.snapshot.node_sessions?.[props.node.peer]?.is_admin === true
@@ -751,7 +771,7 @@ async function operate(action, extra = {}) {
         else if (result.state === "uncertain" || result.state === "unknown") {
             problem.value =
                 action === "node-route"
-                    ? "No route response received. This does not confirm the repeater is offline; you can still try logging in."
+                    ? "No route response received. The server may be out of range or busy."
                     : action === "room-message"
                       ? "The post could not be verified and may already have been sent. Inspect room history before sending anything further."
                       : action === "node-admin"
@@ -786,6 +806,30 @@ async function operate(action, extra = {}) {
         showPassword.value = false;
         busy.value = false;
         emit("busy", false);
+    }
+}
+async function recoverRoom() {
+    if (busy.value || !canRecoverManually.value) return;
+    const token = generation;
+    const { owner, radio_id: radio, connection_id: connection } = props.snapshot;
+    busy.value = true;
+    emit("busy", true);
+    recoveryError.value = "";
+    try {
+        await window.api.post(
+            apiPath("/meshcore/room-reconnect"),
+            { peer: props.node.peer, expected_owner: owner, expected_connection_id: connection },
+            { timeout: 150000, ...(radio ? { params: { radio } } : {}) }
+        );
+        if (!stopped && token === generation) activeTab.value = "access";
+    } catch {
+        if (!stopped && token === generation)
+            recoveryError.value =
+                "Could not reconnect for manual login. Check the selected radio in MeshCore settings.";
+    } finally {
+        busy.value = false;
+        emit("busy", false);
+        if (!stopped) emit("changed");
     }
 }
 async function recover() {
@@ -878,6 +922,7 @@ watch(
     ],
     () => {
         ++generation;
+        recoveryError.value = "";
         rememberPassword.value = false;
         vaultAvailable.value = null;
         password.value = "";

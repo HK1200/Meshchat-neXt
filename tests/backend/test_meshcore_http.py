@@ -39,6 +39,25 @@ class HttpTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await self.client.close()
 
+    async def test_manual_room_reconnect_requires_scoped_request(self):
+        self.service.reconnect_room = AsyncMock(return_value={"connected": True})
+        url = "/api/v1/meshcore/room-reconnect"
+        body = {
+            "peer": "b2" * 32,
+            "expected_owner": "a1" * 32,
+            "expected_connection_id": "connection",
+        }
+        for invalid in (
+            {k: v for k, v in body.items() if k != "expected_connection_id"},
+            {**body, "expected_owner": "a1"},
+            {**body, "password": "fixture"},
+            {**body, "target": "changed"},
+        ):
+            self.assertEqual((await self.client.post(url, json=invalid)).status, 400)
+        self.service.reconnect_room.assert_not_awaited()
+        self.assertEqual((await self.client.post(url, json=body)).status, 200)
+        self.service.reconnect_room.assert_awaited_once_with(**body)
+
     async def test_automatic_room_login_accepts_only_scoped_request(self):
         body = {
             "peer": "b2" * 32,

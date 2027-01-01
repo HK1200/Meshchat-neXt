@@ -148,6 +148,18 @@ class MeshCoreNodes:
             if raw_subscription is not None:
                 raw_subscription.unsubscribe()
 
+    def operation_snapshot(self):
+        # A route probe can replace the last operation, but it cannot resolve
+        # a previous login attempt. Keep the retry guard visible independently.
+        return {
+            peer: {**operation, "reconnect_required": peer in self.uncertain}
+            for peer, operation in self.operations.items()
+        }
+
+    def pause_saved_login(self, peer):
+        """Skip this room in the current session without touching its credentials."""
+        self._automatic_login_attempts.add(public_key(peer))
+
     def snapshot(self):
         now = time.monotonic()
         return {

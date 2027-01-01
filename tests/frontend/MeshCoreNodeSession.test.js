@@ -491,6 +491,52 @@ describe("Task-based node navigation and room author names", () => {
         expect(wrapper.text()).toContain("Direct connection");
     });
 
+    it("keeps a timed-out login locked after a route check and allows manual login on a fresh connection", async () => {
+        setup();
+        const snapshot = {
+            ...wrapper.props("snapshot"),
+            radio_id: "travel",
+            connection_id: "old",
+            node_operations: { [peer]: { operation: "route", stage: "route_received", reconnect_required: true } },
+        };
+        await wrapper.setProps({ snapshot });
+        await button("Access").trigger("click");
+        const field = () => wrapper.get("#meshcore-server-password").element;
+        expect(field().disabled).toBe(true);
+        expect(wrapper.text()).toContain("Route response received");
+        window.api.post.mockResolvedValueOnce({ data: { result: { connected: true } } });
+        await button("Reconnect for manual login").trigger("click");
+        await flushPromises();
+        expect(window.api.post).toHaveBeenCalledTimes(1);
+        expect(window.api.post).toHaveBeenCalledWith(
+            "/api/v1/meshcore/room-reconnect",
+            { peer, expected_owner: owner, expected_connection_id: "old" },
+            { timeout: 150000, params: { radio: "travel" } }
+        );
+        expect(field().disabled).toBe(true);
+        await wrapper.setProps({ snapshot: { ...snapshot, connection_id: "new", node_operations: {} } });
+        expect(field().disabled).toBe(false);
+        field().focus();
+        expect(document.activeElement).toBe(field());
+        expect(wrapper.text()).toContain("Not logged in");
+    });
+    it("shows a failed manual reconnect without retrying login", async () => {
+        setup();
+        await wrapper.setProps({
+            snapshot: {
+                ...wrapper.props("snapshot"),
+                connection_id: "original",
+                node_operations: { [peer]: { operation: "login", stage: "server_timeout", reconnect_required: true } },
+            },
+        });
+        window.api.post.mockRejectedValueOnce(new Error("offline"));
+        await button("Reconnect for manual login").trigger("click");
+        await flushPromises();
+        expect(wrapper.text()).toContain("Could not reconnect for manual login");
+        expect(wrapper.get("#meshcore-server-password").element.disabled).toBe(true);
+        expect(window.api.post).toHaveBeenCalledTimes(1);
+    });
+
     it("reflects backend room login and does not duplicate it on opening or reconnect", async () => {
         setup();
         const connected = { ...wrapper.props("snapshot"), radio_id: "travel", connection_id: "first" };
