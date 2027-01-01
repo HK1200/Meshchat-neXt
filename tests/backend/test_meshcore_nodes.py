@@ -300,6 +300,21 @@ class NodeTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertFalse(self.nodes.snapshot())
         self.assertIn(PEER, self.nodes.uncertain)
+        self.assertTrue(self.nodes.operation_snapshot()[PEER]["reconnect_required"])
+
+    async def test_manual_room_recovery_skips_only_selected_saved_login(self):
+        self.nodes.pause_saved_login(PEER)
+        self.nodes._login_saved = AsyncMock(return_value={"state": "no_saved_password"})
+        for _ in range(2):
+            self.assertEqual(
+                await self.nodes.login_saved_room(PEER),
+                {"state": "automatic_login_skipped"},
+            )
+        self.nodes._login_saved.assert_not_called()
+        await self.nodes.login_saved_room(OTHER)
+        self.nodes._login_saved.assert_awaited_once_with(OTHER, 3, ("member", "admin"))
+        self.assertNotIn(PEER, self.nodes.snapshot())
+        self.assertEqual((await self.nodes.login(PEER, "fixture"))["state"], "verified")
 
     async def test_route_timeout_does_not_block_an_independent_login(self):
         self.commands.send.return_value = SimpleNamespace(type="sent", payload={})

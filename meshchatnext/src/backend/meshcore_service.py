@@ -256,7 +256,7 @@ class MeshCoreService:
         elif session is not None:
             await session.disconnect()
 
-    async def _dial(self):
+    async def _dial(self, *, manual_room=None):
         await self._close_connection()
         self._state = "connecting"
         selection = self._selection
@@ -283,6 +283,8 @@ class MeshCoreService:
             from meshchatnext.src.backend.meshcore_nodes import MeshCoreNodes
 
             self.nodes = MeshCoreNodes(self.messages, NodePasswords())
+            if manual_room is not None:
+                self.nodes.pause_saved_login(manual_room)
             from meshchatnext.src.backend.meshcore_tools import MeshCoreTools
 
             self.tools = MeshCoreTools(self.messages, self.nodes)
@@ -356,6 +358,34 @@ class MeshCoreService:
             self._selection = selection
             await self._persist(selection)
             await self._dial()
+            return self.status()
+
+    async def reconnect_room(self, *, peer, expected_owner, expected_connection_id):
+        """Redial the same companion, deferring this room's login to the user."""
+        from meshchatnext.src.backend.meshcore_store import public_key
+
+        peer = public_key(peer)
+        async with self._lock:
+            if (
+                self._closed
+                or not self.status()["connected"]
+                or not self._selection
+                or self._selection.get("owner") != expected_owner
+                or not expected_connection_id
+                or self._connection_id != expected_connection_id
+            ):
+                raise ValueError(
+                    "Refresh the selected MeshCore radio before reconnecting"
+                )
+            if self.nodes is None or peer not in self.nodes.uncertain:
+                raise ValueError("No pending recovery for this server")
+            contacts = await asyncio.to_thread(self._store.contacts, expected_owner)
+            if not any(
+                row["peer"] == peer and row["kind"] == 3 and row["active"]
+                for row in contacts
+            ):
+                raise ValueError("Select an active room server")
+            await self._dial(manual_room=peer)
             return self.status()
 
     async def disconnect(self):
@@ -484,7 +514,7 @@ class MeshCoreService:
             result["voice_jobs"] = dict(self.voice.jobs) if self.voice else {}
             result["node_sessions"] = self.nodes.snapshot() if self.nodes else {}
             result["node_operations"] = (
-                dict(self.nodes.operations) if self.nodes else {}
+                self.nodes.operation_snapshot() if self.nodes else {}
             )
             client = getattr(self.session, "_client", None)
             if client is not None:
